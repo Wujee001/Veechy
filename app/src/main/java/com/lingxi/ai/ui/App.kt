@@ -1,3 +1,16 @@
+/**
+ * 应用根组件模块
+ *
+ * 提供底部导航与页面路由分发。
+ * 根据 Screen 状态切换聊天、设置、知识库等页面。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.11.6
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.ui
 
 import androidx.compose.foundation.layout.Box

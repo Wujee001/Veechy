@@ -1,3 +1,16 @@
+/**
+ * 手帐界面模块
+ *
+ * 提供手帐列表、编辑器与图片预览。
+ * 调用 MarkdownText 渲染，保存走 JournalStore。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-19
+ * 版本：      1.11.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 @file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.lingxi.ai.ui

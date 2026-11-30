@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  主题资源
+
+  定义浅色主题与透明状态栏样式。
+  供 AndroidManifest 引用作为应用主题。
+
+  作者：      @Wujee
+  创建日期：  2026-11-15
+  版本：      1.0.0
+
+  许可证：内部使用，未经许可不得传播。
+-->
+
 <resources>
     <style name="Theme.LingXi" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>

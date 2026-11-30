@@ -1,3 +1,16 @@
+/**
+ * LaTeX 渲染模块
+ *
+ * 将数学式解析为 Unicode 或块级公式。
+ * 被 Markdown 渲染器调用，解析失败退化为原文。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-23
+ * 版本：      1.11.7
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.ui
 
 import androidx.compose.foundation.Canvas

@@ -1,3 +1,16 @@
+/**
+ * 主题样式模块
+ *
+ * 定义配色、字体与全局渐变背景。
+ * 提供 LingXiTheme 与 GradientBackground，供入口统一调用。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.0.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.ui.theme
 
 import androidx.compose.foundation.layout.Box

@@ -1,3 +1,16 @@
+/**
+ * 相机控制模块
+ *
+ * 绑定 CameraX 预览并抓取一帧 JPEG。
+ * 被视觉对话页调用，负责前后置切换与抓帧回调。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.0.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.camera
 
 import android.content.Context

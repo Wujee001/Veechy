@@ -1,6 +1,20 @@
+/**
+ * 本地知识库模块
+ *
+ * 管理文档分块、索引与 bigram 相似度检索。
+ * 数据落在 filesDir/kb，被问答流程检索注入上下文。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.5.4
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.kb
 
 import android.content.Context
+import com.lingxi.ai.log.MlnLog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -64,13 +78,17 @@ class KnowledgeStore(context: Context) {
             val list = ArrayList<KbDoc>()
             for (i in 0 until arr.length()) list.add(KbDoc.fromJson(arr.getJSONObject(i)))
             list.sortedByDescending { it.addedAt }
-        }.getOrDefault(emptyList())
+        }.getOrElse { e ->
+            MlnLog.e("知识库", "索引读取失败，按空库处理：${e.message}", e)
+            emptyList()
+        }
     }
 
     private fun saveIndex() {
         val arr = JSONArray()
         docs.forEach { arr.put(it.toJson()) }
         runCatching { indexFile.writeText(arr.toString()) }
+            .onFailure { e -> MlnLog.e("知识库", "索引保存失败：${e.message}", e) }
     }
 
     fun add(name: String, kind: String, source: String, raw: String): KbDoc {
@@ -88,21 +106,26 @@ class KnowledgeStore(context: Context) {
         docs = (docs + doc).sortedByDescending { it.addedAt }
         saveIndex()
         cache[id] = chunks
+        MlnLog.i("知识库", "入库成功：$name（${chunks.size} 块 / ${text.length} 字）")
         return doc
     }
 
     fun remove(id: String) {
         cache.remove(id)
         runCatching { File(root, id).deleteRecursively() }
+            .onFailure { e -> MlnLog.w("知识库", "删除文件失败：$id：${e.message}", e) }
         docs = docs.filterNot { it.id == id }
         saveIndex()
+        MlnLog.i("知识库", "删除资料：$id")
     }
 
     fun clear() {
         cache.clear()
         runCatching { root.listFiles()?.forEach { it.deleteRecursively() } }
+            .onFailure { e -> MlnLog.w("知识库", "清空文件失败：${e.message}", e) }
         docs = emptyList()
         saveIndex()
+        MlnLog.i("知识库", "知识库已清空")
     }
 
     /** 基于字符 bigram 重叠的轻量检索，够用且不依赖向量模型。 */
@@ -130,7 +153,10 @@ class KnowledgeStore(context: Context) {
             val list = ArrayList<String>()
             for (i in 0 until arr.length()) list.add(arr.optString(i))
             list
-        }.getOrDefault(emptyList())
+        }.getOrElse { e ->
+            MlnLog.w("知识库", "分块读取失败：$id：${e.message}", e)
+            emptyList()
+        }
     }
 
     private fun score(query: Set<String>, chunk: String): Double {

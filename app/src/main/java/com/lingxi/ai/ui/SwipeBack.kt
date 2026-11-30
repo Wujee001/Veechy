@@ -1,3 +1,16 @@
+/**
+ * 侧滑返回模块
+ *
+ * 提供左边缘右滑返回手势容器。
+ * 包裹设置等二级页面，手势命中后回调 onBack。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.9.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.ui
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures

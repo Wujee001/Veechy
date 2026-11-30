@@ -1,6 +1,20 @@
+/**
+ * 图片工具模块
+ *
+ * 保存、缩放与降采样图片并转 base64。
+ * 被聊天、手帐与相机模块共用，输出 data URL 供多模态请求。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.0.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.media
 
 import android.content.Context
+import com.lingxi.ai.log.MlnLog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -19,7 +33,10 @@ object MediaUtil {
             BitmapFactory.decodeStream(it)
         } ?: return null
         saveBitmap(context, bmp)
-    }.getOrNull()
+    }.getOrElse { e ->
+        MlnLog.w("图片", "从 URI 保存图片失败：${e.message}", e)
+        null
+    }
 
     fun saveBitmap(context: Context, bmp: Bitmap, maxSide: Int = 1280): File {
         val scaled = scaleDown(bmp, maxSide)
@@ -48,7 +65,11 @@ object MediaUtil {
         var sample = 1
         while (max(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return runCatching { BitmapFactory.decodeFile(path, opts) }.getOrNull()
+        return runCatching { BitmapFactory.decodeFile(path, opts) }
+            .getOrElse { e ->
+                MlnLog.w("图片", "图片解码失败：${path.substringAfterLast('/')}：${e.message}", e)
+                null
+            }
     }
 
     fun toDataUrl(file: File): String {

@@ -1,3 +1,16 @@
+/**
+ * 课表界面模块
+ *
+ * 支持截图导入与课程增删改查。
+ * 调用 Timetable 解析与 MediaUtil 加载图片。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-16
+ * 版本：      1.11.6
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 @file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.lingxi.ai.ui

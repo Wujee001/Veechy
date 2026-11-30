@@ -1,6 +1,21 @@
+/**
+ * OpenAI 兼容客户端
+ *
+ * 拉取模型列表、流式对话与探活。
+ * 基于 OkHttp 手写 SSE，密钥由参数传入，不硬编码。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.11.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.net
 
 import com.lingxi.ai.data.ModelInfo
+import com.lingxi.ai.log.MlnLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -52,10 +67,14 @@ class ApiClient {
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
+                MlnLog.w("网络", "模型列表请求失败 HTTP ${resp.code}")
                 throw IOException("HTTP ${resp.code} ${extractError(body)}")
             }
-            val arr = runCatching { JSONObject(body).optJSONArray("data") }
-                .getOrNull() ?: throw IOException("返回格式不是 OpenAI /models")
+            val arr = runCatching { JSONObject(body).optJSONArray("data") }.getOrNull()
+            if (arr == null) {
+                MlnLog.w("网络", "模型列表返回格式异常")
+                throw IOException("返回格式不是 OpenAI /models")
+            }
             val out = ArrayList<ModelInfo>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
@@ -70,7 +89,9 @@ class ApiClient {
                     )
                 )
             }
-            out.sortedBy { it.id }
+            val sorted = out.sortedBy { it.id }
+            MlnLog.i("网络", "模型列表拉取成功：${sorted.size} 个")
+            sorted
         }
     }
 
@@ -89,6 +110,7 @@ class ApiClient {
         onReasoning: (String) -> Unit = {},
         enableSearch: Boolean = false
     ): String = withContext(Dispatchers.IO) {
+        MlnLog.i("网络", "发起对话 model=$model${if (enableSearch) "（联网检索）" else ""}")
         val payload = JSONObject().apply {
             put("model", model)
             put("messages", messages)
@@ -112,6 +134,7 @@ class ApiClient {
             call.execute().use { resp ->
                 if (!resp.isSuccessful) {
                     val err = resp.body?.string().orEmpty()
+                    MlnLog.w("网络", "对话请求失败 model=$model HTTP ${resp.code}：${extractError(err)}")
                     throw IOException("HTTP ${resp.code} ${extractError(err)}")
                 }
 
@@ -124,6 +147,7 @@ class ApiClient {
                     val msg = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
                     val text = if (msg == null || msg.isNull("content")) "" else msg.optString("content", "")
                     if (text.isNotEmpty()) withContext(Dispatchers.Main) { onDelta(text) }
+                    MlnLog.i("网络", "对话完成（JSON）model=$model：${text.length} 字")
                     return@withContext text
                 }
 
@@ -154,8 +178,15 @@ class ApiClient {
                         withContext(Dispatchers.Main) { onReasoning(reasoning) }
                     }
                 }
+                MlnLog.i("网络", "对话完成（流式）model=$model：${sb.length} 字")
                 sb.toString()
             }
+        } catch (e: CancellationException) {
+            MlnLog.i("网络", "对话已取消 model=$model")
+            throw e
+        } catch (e: Exception) {
+            MlnLog.e("网络", "对话异常 model=$model：${e.message}", e)
+            throw e
         } finally {
             handle?.dispose()
         }
@@ -183,8 +214,12 @@ class ApiClient {
                 if (resp.isSuccessful) return@use null
                 val msg = extractError(resp.body?.string().orEmpty())
                 val dead = listOf("retired", "no longer available", "not found", "not exist", "no available channels")
-                if (dead.any { msg.contains(it, true) }) msg else null
+                val result = if (dead.any { msg.contains(it, true) }) msg else null
+                if (result != null) MlnLog.i("网络", "探活发现不可用模型 model=$model：$result")
+                result
             }
+        }.onFailure { e ->
+            MlnLog.d("网络", "探活异常 model=$model：${e.message}")
         }.getOrNull()
     }
 

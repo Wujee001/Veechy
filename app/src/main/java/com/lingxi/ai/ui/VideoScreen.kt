@@ -1,3 +1,16 @@
+/**
+ * 视觉对话界面
+ *
+ * 展示相机预览并抓帧发送多模态请求。
+ * 依赖 CameraController，默认开启语音输入。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.8.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 @file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.lingxi.ai.ui

@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌宠通知图标
+
+  定义桌宠前台通知用的矢量图标。
+  被 PetService 通知引用，无业务逻辑。
+
+  作者：      @Wujee
+  创建日期：  2026-11-23
+  版本：      1.11.6
+
+  许可证：内部使用，未经许可不得传播。
+-->
+
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

@@ -1,3 +1,16 @@
+/**
+ * 桌宠三维视图模块
+ *
+ * 承载自主行为链、点击互动、眨眼与夜间安静模式，把 Chibi3D 的绘制结果呈现到悬浮窗。
+ * 本模块只管视觉与交互，留言文案与持久化由 PetService 负责。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-24
+ * 版本：      1.12.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.pet.chibi
 
 import android.content.Context

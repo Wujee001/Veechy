@@ -1,5 +1,19 @@
+/**
+ * ISBN 查询模块
+ *
+ * 按 ISBN 查询公开书目元数据并生成知识库文本。
+ * 依次请求 Google Books 与 Open Library，失败时抛出 IOException。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.2.1
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.kb
 
+import com.lingxi.ai.log.MlnLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
@@ -73,13 +87,25 @@ object IsbnLookup {
 
         val googleDeferred = async { runCatching { google(isbn) } }
         val openDeferred = async { runCatching { openLibrary(isbn) } }
-        val g = googleDeferred.await().getOrNull()
-        val o = openDeferred.await().getOrNull()
+        val g = googleDeferred.await().getOrElse { e ->
+            MlnLog.d("书目", "Google Books 查询失败：${e.message}")
+            null
+        }
+        val o = openDeferred.await().getOrElse { e ->
+            MlnLog.d("书目", "Open Library 查询失败：${e.message}")
+            null
+        }
 
-        g ?: o ?: throw IOException(
-            "没查到这本书。可能是网络无法访问 Google Books / Open Library，" +
-                "或该 ISBN 未收录。可稍后重试，或直接上传电子版。"
-        )
+        val found = g ?: o
+        if (found == null) {
+            MlnLog.w("书目", "ISBN 查询无结果：$isbn")
+            throw IOException(
+                "没查到这本书。可能是网络无法访问 Google Books / Open Library，" +
+                    "或该 ISBN 未收录。可稍后重试，或直接上传电子版。"
+            )
+        }
+        MlnLog.i("书目", "ISBN 查询成功：$isbn《${found.title}》来源 ${found.origin}")
+        return@withContext found
     }
 
     // ---------------------------------------------------------------- Google Books

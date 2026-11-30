@@ -1,8 +1,22 @@
+/**
+ * 环境与天气模块
+ *
+ * 提供粗略定位与 Open-Meteo 天气查询。
+ * 包含 LocationHelper 与 WeatherClient，被 MainViewModel 注入时间天气上下文。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-17
+ * 版本：      1.8.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.data
 
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import com.lingxi.ai.log.MlnLog
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -28,7 +42,10 @@ object LocationHelper {
     suspend fun coarse(context: Context): Pair<Double, Double>? {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
             != PackageManager.PERMISSION_GRANTED
-        ) return null
+        ) {
+            MlnLog.d("环境", "定位未授权，跳过")
+            return null
+        }
 
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
 
@@ -36,9 +53,12 @@ object LocationHelper {
         runCatching {
             lm.getProviders(true).forEach { p ->
                 val loc = lm.getLastKnownLocation(p)
-                if (loc != null) return loc.latitude to loc.longitude
+                if (loc != null) {
+                    MlnLog.i("环境", "定位成功（来源 $p）")
+                    return loc.latitude to loc.longitude
+                }
             }
-        }
+        }.onFailure { e -> MlnLog.d("环境", "读取缓存定位失败：${e.message}") }
 
         return runCatching {
             suspendCancellableCoroutine<Pair<Double, Double>?> { cont ->
@@ -55,6 +75,7 @@ object LocationHelper {
                 val handler = Handler(Looper.getMainLooper())
                 val listener = object : LocationListener {
                     override fun onLocationChanged(location: Location) {
+                        MlnLog.i("环境", "定位成功（来源 $provider）")
                         if (cont.isActive) cont.resume(location.latitude to location.longitude)
                     }
 
@@ -66,10 +87,12 @@ object LocationHelper {
                 runCatching { lm.requestSingleUpdate(provider, listener, Looper.getMainLooper()) }
                 handler.postDelayed({
                     runCatching { lm.removeUpdates(listener) }
+                    MlnLog.d("环境", "定位超时，跳过")
                     if (cont.isActive) cont.resume(null)
                 }, 6000)
             }
-        }.getOrNull()
+        }.onFailure { e -> MlnLog.w("环境", "定位失败：${e.message}", e) }
+            .getOrNull()
     }
 }
 
@@ -104,7 +127,10 @@ object WeatherClient {
 
         runCatching {
             client.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
+                if (!resp.isSuccessful) {
+                    MlnLog.w("环境", "天气接口返回 HTTP ${resp.code}")
+                    return@use null
+                }
                 val body = resp.body?.string() ?: return@use null
                 val current = JSONObject(body).optJSONObject("current") ?: return@use null
 
@@ -117,8 +143,12 @@ object WeatherClient {
                     if (!temp.isNaN()) append("气温 ").append(temp.toInt()).append("℃")
                 }.trim().trimEnd('，')
 
+                if (text.isNotBlank()) MlnLog.i("环境", "天气获取成功：$text")
                 text.ifBlank { null }
             }
-        }.getOrNull()
+        }.getOrElse { e ->
+            MlnLog.w("环境", "天气查询失败：${e.message}", e)
+            null
+        }
     }
 }

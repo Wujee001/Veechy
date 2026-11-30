@@ -1,3 +1,16 @@
+/**
+ * 供应商管理界面
+ *
+ * 管理 API 供应商、检测连通性与同步模型。
+ * 查看密钥前需设备验证，数据来自 MainViewModel。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.9.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 @file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.lingxi.ai.ui

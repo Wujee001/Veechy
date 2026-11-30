@@ -1,3 +1,16 @@
+/**
+ * 知识库界面模块
+ *
+ * 管理文档上传、ISBN 查书与检索开关。
+ * 展示资料列表并调用 KnowledgeStore 删除或导入。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.5.4
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 @file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.lingxi.ai.ui

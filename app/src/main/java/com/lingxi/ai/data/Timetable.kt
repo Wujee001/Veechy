@@ -1,3 +1,16 @@
+/**
+ * 课表数据模块
+ *
+ * 定义课程模型并提供编解码与时间描述。
+ * 被设置页与 MainViewModel 调用，将课表注入对话上下文。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-16
+ * 版本：      1.6.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.data
 
 import org.json.JSONArray

@@ -1,3 +1,16 @@
+/**
+ * 设置界面模块
+ *
+ * 提供对话、朗读、课表、桌宠与关于设置。
+ * 关于卡片底部将展示运行日志小窗。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.12.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 @file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.lingxi.ai.ui
@@ -74,14 +87,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.lingxi.ai.BuildConfig
 import com.lingxi.ai.MainViewModel
+import com.lingxi.ai.log.MlnLog
 import com.lingxi.ai.pet.PetPrefs
 import com.lingxi.ai.pet.PetService
 import com.lingxi.ai.data.Provider
@@ -92,6 +108,8 @@ import com.lingxi.ai.ui.theme.LineSoft
 import com.lingxi.ai.ui.theme.Purple
 import com.lingxi.ai.ui.theme.PurpleSoft
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal val Presets = listOf(
     "七牛云" to "https://api.qnaigc.com",
@@ -109,6 +127,16 @@ fun SettingsScreen(
     onOpenProviders: () -> Unit = {}
 ) {
     var showReset by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var logLines by remember { mutableStateOf<List<String>>(emptyList()) }
+    val logScroll = rememberScrollState()
+
+    LaunchedEffect(Unit) {
+        logLines = withContext(Dispatchers.IO) { MlnLog.readRecent(context.applicationContext) }
+    }
+    LaunchedEffect(logLines) {
+        logScroll.scrollTo(logScroll.maxValue)
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -500,6 +528,30 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = InkSoft
                 )
+                Spacer(Modifier.height(10.dp))
+                Text("运行日志（最近）", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(88.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFFF1EEF9))
+                        .verticalScroll(logScroll)
+                        .padding(8.dp)
+                ) {
+                    if (logLines.isEmpty()) {
+                        Text("暂无日志", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                    } else {
+                        Text(
+                            logLines.joinToString("\n"),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            lineHeight = 17.sp,
+                            color = InkSoft
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(24.dp))

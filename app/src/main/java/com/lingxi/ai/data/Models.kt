@@ -1,6 +1,20 @@
+/**
+ * 核心数据模型模块
+ *
+ * 定义供应商、会话等模型与本地存储。
+ * 集中声明 SettingsStore 与 ChatStore，供 ViewModel 读写设置和会话。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.11.6
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.data
 
 import android.content.Context
+import com.lingxi.ai.log.MlnLog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -253,7 +267,10 @@ class SettingsStore(context: Context) {
             val list = ArrayList<Provider>()
             for (i in 0 until arr.length()) list.add(Provider.fromJson(arr.getJSONObject(i)))
             list
-        }.getOrDefault(emptyList())
+        }.getOrElse { e ->
+            MlnLog.w("存储", "供应商配置读取失败：${e.message}", e)
+            emptyList()
+        }
     }
 
     fun saveProviders(list: List<Provider>) {
@@ -298,18 +315,28 @@ class ChatStore(context: Context) {
     fun list(): List<Conversation> {
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return emptyList()
         return files.mapNotNull { f ->
-            runCatching { Conversation.fromJson(JSONObject(f.readText())) }.getOrNull()
+            runCatching { Conversation.fromJson(JSONObject(f.readText())) }
+                .getOrElse { e ->
+                    MlnLog.w("存储", "会话文件损坏：${f.name}：${e.message}", e)
+                    null
+                }
         }.sortedByDescending { it.updatedAt }
     }
 
     fun load(id: String): Conversation? {
         val f = File(dir, "$id.json")
         if (!f.exists()) return null
-        return runCatching { Conversation.fromJson(JSONObject(f.readText())) }.getOrNull()
+        return runCatching { Conversation.fromJson(JSONObject(f.readText())) }
+            .getOrElse { e ->
+                MlnLog.w("存储", "会话读取失败：$id：${e.message}", e)
+                null
+            }
     }
 
     fun save(c: Conversation) {
         runCatching { File(dir, "${c.id}.json").writeText(c.toJson().toString()) }
+            .onFailure { e -> MlnLog.w("存储", "会话保存失败：${c.title}：${e.message}", e) }
+            .onSuccess { MlnLog.d("存储", "会话已保存：${c.title}（${c.messages.size} 条消息）") }
     }
 
     fun delete(id: String) {

@@ -1,3 +1,16 @@
+/**
+ * Markdown 渲染模块
+ *
+ * 解析标题、列表、表格与行内样式。
+ * 支持流式容错，被聊天与手帐界面复用。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.11.6
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.ui
 
 import androidx.compose.foundation.background

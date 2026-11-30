@@ -1,3 +1,16 @@
+/**
+ * 文档图片抽取模块
+ *
+ * 从 PDF/Office 文档提取内嵌图片。
+ * 解析后保存到本地图片目录，随图片消息发送，不消耗额度。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-19
+ * 版本：      1.11.1
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.kb
 
 import android.content.Context
@@ -6,6 +19,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import com.lingxi.ai.log.MlnLog
 import com.lingxi.ai.media.MediaUtil
 import java.util.zip.ZipInputStream
 
@@ -18,14 +32,19 @@ object DocImages {
     private val PIC_EXT = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
 
     fun extract(context: Context, uri: Uri, ext: String, limit: Int = 4): List<String> = runCatching {
-        when (ext) {
+        val out = when (ext) {
             "pdf" -> pdfPages(context, uri, limit)
             "docx", "docm" -> zipMedia(context, uri, "word/media/", limit)
             "pptx", "pptm" -> zipMedia(context, uri, "ppt/media/", limit)
             "xlsx", "xlsm" -> zipMedia(context, uri, "xl/media/", limit)
             else -> emptyList()
         }
-    }.getOrDefault(emptyList())
+        MlnLog.i("文档", "文档图片抽取：$ext，${out.size} 张")
+        out
+    }.getOrElse { e ->
+        MlnLog.w("文档", "文档图片抽取失败：$ext：${e.message}", e)
+        emptyList()
+    }
 
     private fun zipMedia(context: Context, uri: Uri, prefix: String, limit: Int): List<String> {
         val out = ArrayList<String>()
@@ -37,7 +56,9 @@ object DocImages {
                     val e = name.substringAfterLast('.', "").lowercase()
                     if (name.startsWith(prefix) && e in PIC_EXT) {
                         val bytes = zip.readBytes()
-                        val bmp = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+                        val bmp = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+                            .onFailure { err -> MlnLog.d("文档", "内嵌图片解码失败：${err.message}") }
+                            .getOrNull()
                         if (bmp != null && bmp.width >= 120 && bmp.height >= 120) {
                             out.add(MediaUtil.saveBitmap(context, bmp, 1024).absolutePath)
                         }

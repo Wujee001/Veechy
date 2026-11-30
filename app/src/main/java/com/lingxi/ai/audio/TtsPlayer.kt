@@ -1,3 +1,16 @@
+/**
+ * 语音合成模块
+ *
+ * 使用系统 TTS 朗读并清洗 Markdown 标记。
+ * 由 MainViewModel 调用，按标点分段送入以避免超长中断。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.6.2
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.audio
 
 import android.content.Context

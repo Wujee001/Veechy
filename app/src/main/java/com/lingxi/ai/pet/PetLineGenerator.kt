@@ -1,3 +1,16 @@
+/**
+ * 桌宠定时留言生成模块
+ *
+ * 拼装人设、真实时间、课表与对话历史，走模型生成一句话。
+ * 断网或未配置时回落本地台词，保证气泡不空；模型失败原因写入运行日志。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-24
+ * 版本：      1.12.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.pet
 
 import android.content.Context
@@ -6,6 +19,7 @@ import com.lingxi.ai.data.InnerVoice
 import com.lingxi.ai.data.Persona
 import com.lingxi.ai.data.SettingsStore
 import com.lingxi.ai.data.Timetable
+import com.lingxi.ai.log.MlnLog
 import com.lingxi.ai.net.ApiClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,8 +43,16 @@ object PetLineGenerator {
             "5）不要重复最近已经说过的话。"
 
     suspend fun generate(context: Context): String {
-        val remote = runCatching { remote(context) }.getOrNull()
-        if (!remote.isNullOrBlank()) return remote
+        val remote = try {
+            remote(context)
+        } catch (t: Throwable) {
+            MlnLog.w("PetLine", "定时留言走模型失败，回落本地台词", t)
+            null
+        }
+        if (!remote.isNullOrBlank()) {
+            MlnLog.i("PetLine", "定时留言已走模型生成，本次消耗少量 token")
+            return remote
+        }
         return PetMessages.scheduled(context)
     }
 

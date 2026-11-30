@@ -1,6 +1,20 @@
+/**
+ * 主视图模型模块
+ *
+ * 统管会话、消息发送、供应商与知识库等状态。
+ * 被各界面共享调用，集中处理业务逻辑与协程任务。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.11.7
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai
 
 import android.app.Application
+import com.lingxi.ai.log.MlnLog
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -222,7 +236,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 kbDocs = kb.docs
                 settings.giftLoaded = true
                 status = "已经放好见面礼：${it.name}"
+            }.onSuccess {
+                MlnLog.i("主流程", "见面礼入库成功：${it.name}")
             }.onFailure {
+                MlnLog.w("主流程", "见面礼导入失败：${it.message}", it)
                 status = "见面礼导入失败：${it.message}"
             }
         }
@@ -325,8 +342,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val result = runCatching { api.test(p.baseUrl, p.apiKey) }
             busyHint = null
             status = result.fold(
-                onSuccess = { "[${p.name}] $it" },
-                onFailure = { "[${p.name}] 失败：${it.message}" }
+                onSuccess = {
+                    MlnLog.i("主流程", "供应商检测成功：${p.name}")
+                    "[${p.name}] $it"
+                },
+                onFailure = {
+                    MlnLog.w("主流程", "供应商检测失败：${p.name}：${it.message}", it)
+                    "[${p.name}] 失败：${it.message}"
+                }
             )
         }
     }
@@ -348,6 +371,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     chunk.map { m ->
                         async(Dispatchers.IO) {
                             runCatching { api.probe(p.baseUrl, p.apiKey, m.id) }
+                                .onFailure { e -> MlnLog.d("主流程", "探活异常 model=${m.id}：${e.message}") }
                                 .getOrNull()
                                 ?.let { dead.add(m.id) }
                             probeStatus = "检测中 ${done.incrementAndGet()}/$total"
@@ -366,6 +390,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             probing = false
             probeStatus = ""
+            MlnLog.i("主流程", "模型探活完成：${total - removed.size}/$total 可用，移除 ${removed.size} 个")
             status = if (removed.isEmpty()) "检测完成：全部可用" else "检测完成：移除 ${removed.size} 个不可用模型"
         }
     }
@@ -379,6 +404,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             result.onSuccess { list ->
                 val updated = p.copy(models = list, lastSync = System.currentTimeMillis())
                 updateProvider(updated)
+                MlnLog.i("主流程", "模型同步成功：${p.name}，${list.size} 个")
                 status = "[${p.name}] 已同步 ${list.size} 个模型"
                 if (activeModelId.isNullOrBlank() && list.isNotEmpty()) {
                     selectModel(p.id, list.first().id)
@@ -386,6 +412,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     list.firstOrNull()?.let { selectModel(p.id, it.id) }
                 }
             }.onFailure {
+                MlnLog.w("主流程", "模型同步失败：${p.name}：${it.message}", it)
                 status = "[${p.name}] 同步失败：${it.message}"
             }
         }
@@ -461,14 +488,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // 思考过程不展示，也不落库
                     enableSearch = provider.search
                 )
+                MlnLog.i("主流程", "对话完成：model=$model，${acc.length} 字${if (imagePaths.isNotEmpty()) "，${imagePaths.size} 张图" else ""}")
                 if (acc.isBlank()) {
                     patchLast { it.copy(text = "（模型没有返回内容）") }
                 } else if (speak || autoSpeak) {
                     tts.speak(InnerVoice.bodyOnly(acc))
                 }
             } catch (e: CancellationException) {
+                MlnLog.i("主流程", "对话被取消 model=$model")
                 if (acc.isNotBlank()) patchLast { it.copy(text = acc) }
             } catch (e: Exception) {
+                MlnLog.e("主流程", "对话失败 model=$model：${e.message}", e)
                 val msg = e.message ?: "请求失败"
                 // 服务端明确说模型已下架：从列表里移除，避免下次再选到
                 if (msg.contains("retired", true) || msg.contains("no longer available", true)) {
@@ -618,9 +648,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             kbBusy = null
             result.onSuccess { d ->
+                MlnLog.i("主流程", "文档入库成功：${d.name}（${d.text.length} 字）")
                 kbDocs = kb.docs
                 status = "已存入知识库：${d.name}（${d.text.length} 字）"
             }.onFailure {
+                MlnLog.w("主流程", "文档入库失败：${it.message}", it)
                 status = "导入失败：${it.message}"
             }
         }
@@ -666,10 +698,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val loc = runCatching { LocationHelper.coarse(ctx) }.getOrNull()
             if (loc == null) {
+                MlnLog.w("主流程", "天气流程：定位失败")
                 weatherStatus = "定位失败（室内 GPS 弱，可连 WiFi 再试）"
                 return@launch
             }
-            val text = runCatching { WeatherClient.summary(loc.first, loc.second) }.getOrNull()
+            val text = runCatching { WeatherClient.summary(loc.first, loc.second) }
+                .onFailure { e -> MlnLog.w("主流程", "天气获取失败：${e.message}", e) }
+                .getOrNull()
             if (text == null) {
                 weatherStatus = "（失败，跨境连接不稳定）"
                 return@launch
@@ -712,9 +747,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { kb.add(title.ifBlank { "手写笔记" }, "txt", "手写", body) }
             }
             r.onSuccess {
+                MlnLog.i("主流程", "手写笔记入库成功：${it.name}")
                 kbDocs = kb.docs
                 status = "已存入知识库：${it.name}"
-            }.onFailure { status = "保存失败：${it.message}" }
+            }.onFailure {
+                MlnLog.w("主流程", "手写笔记入库失败：${it.message}", it)
+                status = "保存失败：${it.message}"
+            }
         }
     }
 
@@ -729,10 +768,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             kbBusy = "查询书目…"
             val online = runCatching { IsbnLookup.lookup(isbn) }
             if (online.isSuccess) {
+                MlnLog.i("主流程", "ISBN 在线查询成功：$isbn")
                 kbBusy = null
                 bookPreview = online.getOrNull()
                 return@launch
             }
+            MlnLog.w("主流程", "ISBN 在线查询失败，改用模型：$isbn：${online.exceptionOrNull()?.message}")
 
             // 2. 在线源不可用 → 交给模型（配合 enable_search 就是联网检索）
             val provider = activeProvider
@@ -746,8 +787,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             kbBusy = if (provider.search) "在线源不可用，改用模型联网检索…" else "在线源不可用，改用模型推断…"
             val inferred = runCatching { modelLookup(provider, model, isbn) }
             kbBusy = null
-            inferred.onSuccess { bookPreview = it }
-                .onFailure { status = "查询失败：${it.message}" }
+            inferred.onSuccess {
+                MlnLog.i("主流程", "ISBN 模型查询成功：$isbn《${it.title}》")
+                bookPreview = it
+            }.onFailure {
+                MlnLog.w("主流程", "ISBN 模型查询失败：$isbn：${it.message}", it)
+                status = "查询失败：${it.message}"
+            }
         }
     }
 
@@ -813,10 +859,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { kb.add(info.title, "book", "ISBN ${info.isbn}", info.toKbText()) }
             }
             result.onSuccess {
+                MlnLog.i("主流程", "书目入库成功：${it.name}")
                 kbDocs = kb.docs
                 bookPreview = null
                 status = "已存入知识库：${it.name}"
-            }.onFailure { status = "保存失败：${it.message}" }
+            }.onFailure {
+                MlnLog.w("主流程", "书目入库失败：${it.message}", it)
+                status = "保存失败：${it.message}"
+            }
         }
     }
 
@@ -896,10 +946,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             ttBusy = false
             result.onSuccess { list ->
+                MlnLog.i("主流程", "课表解析成功：${list.size} 节课")
                 courses = list
                 settings.timetableJson = Timetable.encode(list)
                 status = "课表已保存：${list.size} 节课"
             }.onFailure {
+                MlnLog.w("主流程", "课表解析失败：${it.message}", it)
                 status = "课表解析失败：${it.message}（需要选一个支持图片的模型）"
             }
         }

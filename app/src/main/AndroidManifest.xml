@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用清单
+
+  声明应用权限、组件与全局属性。
+  注册 MainActivity 与 PetService，并配置网络、悬浮窗与通知权限。
+
+  作者：      @Wujee
+  创建日期：  2026-11-15
+  版本：      1.11.6
+
+  许可证：内部使用，未经许可不得传播。
+-->
+
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />

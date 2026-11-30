@@ -1,3 +1,16 @@
+/**
+ * 桌宠文案模块
+ *
+ * 按时段与课表生成桌宠互动文案。
+ * 被 PetService 定时调用，避免与上句重复。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-23
+ * 版本：      1.11.6
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.pet
 
 import android.content.Context

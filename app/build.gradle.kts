@@ -1,3 +1,16 @@
+// ===========================================================================
+// App 模块构建配置
+// 
+// 配置 Android 应用的 SDK 版本、签名与依赖。
+// 被 Gradle 读取以构建 app 模块；签名口令当前硬编码，待移出。
+// 
+// 作者：      @Wujee
+// 创建日期：  2026-11-15
+// 版本：      1.13.0
+// 
+// 许可证：内部使用，未经许可不得传播。
+// ===========================================================================
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,8 +24,8 @@ android {
         applicationId = "com.lingxi.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 36
-        versionName = "1.12.0"
+        versionCode = 37
+        versionName = "1.13.0"
     }
 
     // 固定签名：保证每次构建的证书一致，覆盖安装不会丢数据

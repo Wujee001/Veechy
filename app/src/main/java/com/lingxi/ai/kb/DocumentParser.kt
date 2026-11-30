@@ -1,6 +1,20 @@
+/**
+ * 文档解析模块
+ *
+ * 本地解析 PDF/Office/TXT 并抽取纯文本。
+ * 支持 Uri 与内置资产，输出 ParsedDoc 供知识库入库。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.10.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.kb
 
 import android.content.Context
+import com.lingxi.ai.log.MlnLog
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -31,6 +45,7 @@ object DocumentParser {
         val ext = name.substringAfterLast('.', "").lowercase()
 
         if (ext !in ALLOWED) {
+            MlnLog.w("文档", "拒绝解析不支持的类型：.$ext（$name）")
             throw IllegalArgumentException(
                 "不支持的文件类型${if (ext.isBlank()) "" else "：.$ext"}，只接受 PDF / DOCX / PPTX / TXT / MD / CSV"
             )
@@ -42,8 +57,10 @@ object DocumentParser {
         }
 
         if (text.isBlank()) {
+            MlnLog.w("文档", "解析为空：$name（可能是扫描版或加密文件）")
             throw IllegalStateException("没有提取到文本，可能是扫描版或加密文件")
         }
+        MlnLog.i("文档", "解析成功：$name（.$ext，${text.length} 字）")
         return ParsedDoc(name, ext, text)
     }
 
@@ -53,7 +70,11 @@ object DocumentParser {
         val text = context.assets.open(assetName).use { input ->
             readByExt(context, ext, input)
         }
-        if (text.isBlank()) throw IllegalStateException("内置文档没有提取到文本")
+        if (text.isBlank()) {
+            MlnLog.w("文档", "内置文档解析为空：$assetName")
+            throw IllegalStateException("内置文档没有提取到文本")
+        }
+        MlnLog.i("文档", "内置文档解析成功：$assetName（${text.length} 字）")
         return ParsedDoc(assetName.substringBeforeLast('.', assetName), ext, text)
     }
 
@@ -246,6 +267,8 @@ object DocumentParser {
                         if (idx >= 0) return c.getString(idx)
                     }
                 }
+        }.onFailure { e ->
+            MlnLog.d("文档", "读取文件名失败，回退 URI 尾段：${e.message}")
         }
         return uri.lastPathSegment
     }

@@ -1,3 +1,16 @@
+/**
+ * 引导页模块
+ *
+ * 收集职业与性别并完成初始化。
+ * 首次启动时展示，调用 completeOnboarding 写入设置。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.3.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.ui
 
 import androidx.compose.foundation.background

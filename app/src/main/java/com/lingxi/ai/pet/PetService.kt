@@ -1,3 +1,16 @@
+/**
+ * 桌面宠物服务模块
+ *
+ * 实现悬浮窗桌宠、动画与前台通知。
+ * 作为前台 Service 运行，接收 ACTION_RELOAD 与 ACTION_STOP。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-23
+ * 版本：      1.12.0
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 package com.lingxi.ai.pet
 
 import android.app.Notification
@@ -30,9 +43,11 @@ import com.lingxi.ai.R
 import com.lingxi.ai.pet.chibi.ChibiView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
 /**
@@ -58,6 +73,7 @@ class PetService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var msgJob: Job? = null
     private var hideBubble: Runnable? = null
 
     private fun mm(v: Float): Int = TypedValue.applyDimension(
@@ -67,13 +83,16 @@ class PetService : Service() {
     private val msgRunnable = object : Runnable {
         override fun run() {
             if (PetPrefs.enabled(this@PetService) && PetPrefs.messagesEnabled(this@PetService)) {
-                scope.launch {
+                msgJob = scope.launch {
                     val text = PetLineGenerator.generate(this@PetService)
                     if (text.isNotBlank()) {
-                        showBubble(text, 16000)
+                        // 先落盘再展示：服务销毁打断时不丢这条留言
                         PetOutbox.push(this@PetService, text)
                         PetBus.emit()
-                        chibi.wave()
+                        if (root != null) {
+                            showBubble(text, 16000)
+                            chibi.wave()
+                        }
                     }
                 }
             }
@@ -122,7 +141,16 @@ class PetService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        scope.cancel()
+        // 先让进行中的留言生成完成并入队，最多宽限 2 秒，避免整条消息被取消丢弃
+        val finishing = msgJob
+        if (finishing != null && finishing.isActive) {
+            CoroutineScope(Dispatchers.Main.immediate).launch {
+                withTimeoutOrNull(2000) { finishing.join() }
+                scope.cancel()
+            }
+        } else {
+            scope.cancel()
+        }
         root?.let { runCatching { wm.removeView(it) } }
         root = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

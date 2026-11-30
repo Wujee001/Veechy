@@ -1,3 +1,16 @@
+/**
+ * 聊天界面模块
+ *
+ * 展示消息流并提供输入与附件选择。
+ * 支持图片、文档、手帐附件与历史会话，调用 MainViewModel 发送。
+ *
+ * 作者：      @Wujee
+ * 创建日期：  2026-11-15
+ * 版本：      1.11.6
+ *
+ * 许可证：内部使用，未经许可不得传播。
+ */
+
 @file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.lingxi.ai.ui
