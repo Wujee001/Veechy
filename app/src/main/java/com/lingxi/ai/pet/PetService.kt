@@ -237,10 +237,8 @@ class PetService : Service() {
 
     private fun react() {
         chibi.poke()
-        if (!PetPrefs.messagesEnabled(this)) {
-            chibi.showBubble(PetMessages.tap(this), 5000)
-            return
-        }
+        // 关闭“戳一下回一句”后只做互动动作，不显示任何回复，保持静默。
+        if (!PetPrefs.messagesEnabled(this)) return
         pokeJob?.cancel()
         pokeJob = scope.launch {
             val text = PetLineGenerator.generatePoke(this@PetService)

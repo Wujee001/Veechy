@@ -434,7 +434,7 @@ fun SettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text("戳一下回一句", style = MaterialTheme.typography.bodyMedium, color = Ink)
                         Text(
-                            "戳她时顺当前会话回 20~30 字，走模型、会耗少量 token；小气泡显示",
+                            "戳她时顺当前会话回 20~30 字，走模型、会耗少量 token；关闭后静默",
                             style = MaterialTheme.typography.labelSmall,
                             color = InkSoft
                         )

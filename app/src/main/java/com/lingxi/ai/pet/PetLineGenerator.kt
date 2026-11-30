@@ -2,7 +2,7 @@
  * 桌宠戳一戳回复生成模块
  *
  * 拼装人设、真实时间、课表与对话历史，走模型生成一句 20~30 字的简短回复。
- * 断网或未配置时回落本地台词；模型失败原因写入运行日志。
+ * 断网、未配置或生成失败时静默不显示；失败原因写入运行日志。
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-24
@@ -29,7 +29,7 @@ import org.json.JSONObject
  *
  * 走模型：注入真实时间、课表、用户提示词、隐藏人设，以及当前对话最近几轮，
  * 让 TA 顺着当前会话简短回一句（20~30 字），显示在脑袋旁边的小气泡里。
- * 断网 / 未配置 API / 生成失败时退回本地短句，保证气泡不会空。
+ * 断网 / 未配置 API / 生成失败时不显示气泡，保持静默。
  */
 object PetLineGenerator {
 
@@ -43,17 +43,15 @@ object PetLineGenerator {
             "5）小气泡里显示，别写长句，别分点。"
 
     suspend fun generatePoke(context: Context): String {
-        val remote = try {
+        val text = try {
             remote(context)
         } catch (t: Throwable) {
-            MlnLog.w("PetPoke", "戳一下回复走模型失败，回落本地短句", t)
-            null
+            MlnLog.w("PetPoke", "戳一下回复走模型失败，静默不显示", t)
+            ""
         }
-        if (!remote.isNullOrBlank()) {
-            MlnLog.i("PetPoke", "戳一下回复已走模型生成，本次消耗少量 token")
-            return remote
-        }
-        return PetMessages.tap(context)
+        if (text.isBlank()) return ""
+        MlnLog.i("PetPoke", "戳一下回复已走模型生成，本次消耗少量 token")
+        return text
     }
 
     private suspend fun remote(context: Context): String {
