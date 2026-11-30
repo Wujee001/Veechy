@@ -244,11 +244,23 @@ class VeechyView(context: Context) : View(context) {
 
     // ------------------------------------------------------------ 小气泡
 
+    /**
+     * 显示气泡。holdMs = 0 表示常驻，直到被 [clearBubble] 或下一次 [showBubble] 覆盖。
+     * 模型生成期间用常驻的“打字中……”提示，避免等待时被误认为没反应。
+     */
     fun showBubble(text: String, holdMs: Long = 6000) {
         if (text.isBlank()) return
         bubbleText = text
         bubbleStart = now()
-        bubbleHoldMs = holdMs
+        bubbleHoldMs = holdMs.coerceAtLeast(0L)
+        invalidate()
+    }
+
+    fun showTyping() = showBubble("打字中……", 0L)
+
+    fun clearBubble() {
+        if (bubbleText == null) return
+        bubbleText = null
         invalidate()
     }
 
@@ -259,13 +271,14 @@ class VeechyView(context: Context) : View(context) {
             return
         }
         val elapsed = t - bubbleStart
-        if (elapsed >= bubbleHoldMs) {
+        val persistent = bubbleHoldMs == 0L
+        if (!persistent && elapsed >= bubbleHoldMs) {
             bubbleText = null
             return
         }
         val alpha = when {
             elapsed < 160 -> ((elapsed.toFloat() / 160f) * 255).toInt().coerceIn(0, 255)
-            elapsed > bubbleHoldMs - 220 ->
+            !persistent && elapsed > bubbleHoldMs - 220 ->
                 (((bubbleHoldMs - elapsed).toFloat() / 220f) * 255).toInt().coerceIn(0, 255)
             else -> 255
         }

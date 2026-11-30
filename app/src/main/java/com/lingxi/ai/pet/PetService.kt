@@ -7,7 +7,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-23
- * 版本：      1.15.0
+ * 版本：      1.15.1
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
@@ -50,8 +51,8 @@ import kotlin.math.roundToInt
  * 桌面小 Veechy：约 1.2 cm 高的立绘小人。
  *
  * 人物由 VeechyView 以静态立绘差分呈现（呼吸/浮动/眨眼由代码补足），
- * 会跳、坐、躺、挥手；不左右走动。点她会顺着当前会话回一句短消息，
- * 显示在脑袋旁边的小气泡里，同时并入当前对话。
+ * 会跳、坐、躺、挥手；不左右走动。点她会先显示“打字中……”，再把按人设与
+ * 当前时段生成的短消息显示在脑袋旁的小气泡里，同时并入当前对话。
  */
 class PetService : Service() {
 
@@ -253,13 +254,19 @@ class PetService : Service() {
         // 关闭“戳一下回一句”后只做互动动作，不显示任何回复，保持静默。
         if (!PetPrefs.messagesEnabled(this)) return
         pokeJob?.cancel()
+        // 模型要等一会儿，先给个“打字中……”，返回后替换；失败则静默清掉。
+        chibi.showTyping()
         pokeJob = scope.launch {
             val text = PetLineGenerator.generatePoke(this@PetService)
+            // 被下一次戳取消后，旧任务不许清掉新任务的“打字中……”或回复。
+            if (!isActive) return@launch
             if (text.isNotBlank()) {
                 // 先落盘再展示：服务销毁打断时不丢这条回复
                 PetOutbox.push(this@PetService, text)
                 PetBus.emit()
                 if (root != null) chibi.showBubble(text, 7000)
+            } else {
+                chibi.clearBubble()
             }
         }
     }
