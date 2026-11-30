@@ -7,7 +7,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-23
- * 版本：      1.15.1
+ * 版本：      1.15.2
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -131,8 +131,9 @@ class PetService : Service() {
     private fun attach() {
         val metrics = resources.displayMetrics
 
+        // 窗口只比人物略宽，避免一大块透明矩形把桌宠“顶”在离屏幕边缘很远的位置。
         chibi = VeechyView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(mm(26f), mm(19f))
+            layoutParams = LinearLayout.LayoutParams(mm(20f), mm(19f))
         }
 
         val container = LinearLayout(this).apply {
@@ -143,7 +144,7 @@ class PetService : Service() {
         }
 
         params = WindowManager.LayoutParams(
-            mm(40f),
+            mm(20f),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -154,7 +155,14 @@ class PetService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             val saved = PetPrefs.position(this@PetService)
-            x = saved?.first ?: (metrics.widthPixels - mm(40f))
+            // 旧版窗口 40mm，最左/最右会离屏幕很远；一次性把靠边的位置吸附到真正边缘。
+            val oldMax = metrics.widthPixels - mm(40f)
+            x = when {
+                saved == null -> maxX()
+                saved.first <= mm(20f) -> minX()
+                saved.first >= oldMax - mm(20f) -> maxX()
+                else -> saved.first
+            }
             y = saved?.second ?: (metrics.heightPixels / 3)
         }
 
@@ -200,6 +208,9 @@ class PetService : Service() {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     applyPendingLayout()
+                    // 拖到屏幕左右边缘时让立绘真正贴边，而不是停在窗口内边距上。
+                    if (ev.actionMasked == MotionEvent.ACTION_UP) snapToScreenEdge(ev.rawX)
+                    root?.let { runCatching { wm.updateViewLayout(it, params) } }
                     PetPrefs.savePosition(this, params.x, params.y)
                     touchActive = false
                 }
@@ -231,10 +242,37 @@ class PetService : Service() {
         root?.let { runCatching { wm.updateViewLayout(it, params) } }
     }
 
+    /** 窗口比人物宽出的那部分：贴边时允许窗口部分伸到屏幕外。 */
+    private fun sidePad(): Int {
+        // 首帧还没绘制时用 10mm 估算人物宽度，避免 attach 阶段按 0 算出过大的内边距。
+        val fig = chibi.figureWidth().roundToInt()
+            .let { if (it > 0) it else mm(10f) }
+            .coerceIn(1, mm(20f))
+        return ((mm(20f) - fig) / 2f).roundToInt().coerceAtLeast(0)
+    }
+
+    private fun minX(): Int = -sidePad()
+
+    private fun maxX(): Int {
+        val m = resources.displayMetrics
+        return (m.widthPixels - mm(20f) + sidePad()).coerceAtLeast(minX())
+    }
+
     private fun clamp() {
         val m = resources.displayMetrics
-        params.x = params.x.coerceIn(0, (m.widthPixels - mm(40f)).coerceAtLeast(0))
-        params.y = params.y.coerceIn(0, (m.heightPixels - mm(24f)).coerceAtLeast(0))
+        params.x = params.x.coerceIn(minX(), maxX())
+        params.y = params.y.coerceIn(0, (m.heightPixels - mm(19f)).coerceAtLeast(0))
+    }
+
+    /** 手指拖到屏幕边缘时吸附，保证“最左/最右”就是人物贴着屏幕。 */
+    private fun snapToScreenEdge(rawX: Float) {
+        val edge = mm(4f)
+        val w = resources.displayMetrics.widthPixels
+        params.x = when {
+            rawX <= edge -> minX()
+            rawX >= w - edge -> maxX()
+            else -> params.x
+        }
     }
 
     private fun openApp() {

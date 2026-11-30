@@ -6,7 +6,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-30
- * 版本：      1.15.1
+ * 版本：      1.15.2
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -224,6 +224,9 @@ class VeechyView(context: Context) : View(context) {
      * 触摸命中检测：只有落在当前立绘的非透明像素上才响应。
      * x/y 为本 View 的局部坐标；透明区域不占用点击。
      */
+    /** 当前立绘实际绘制宽度，供悬浮窗按人物本身贴边，而不是按整块透明窗口。 */
+    fun figureWidth(): Float = dstRect.width()
+
     fun hitTest(x: Float, y: Float): Boolean {
         if (dstRect.width() <= 0f || dstRect.height() <= 0f) return false
         if (x < dstRect.left || x > dstRect.right || y < dstRect.top || y > dstRect.bottom) return false
