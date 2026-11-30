@@ -1,12 +1,12 @@
 /**
  * 引导页模块
  *
- * 收集职业与性别并完成初始化。
+ * 收集名字、职业与性别并完成初始化。
  * 首次启动时展示，调用 completeOnboarding 写入设置。
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-15
- * 版本：      1.3.0
+ * 版本：      1.15.4
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -55,10 +55,11 @@ import com.lingxi.ai.ui.theme.PurpleSoft
 
 @Composable
 fun OnboardingScreen(vm: MainViewModel) {
+    var name by remember { mutableStateOf("") }
     var profession by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf("") }
 
-    val ready = profession.isNotBlank() && gender.isNotBlank()
+    val ready = name.isNotBlank() && profession.isNotBlank() && gender.isNotBlank()
 
     Column(
         Modifier
@@ -73,14 +74,28 @@ fun OnboardingScreen(vm: MainViewModel) {
         Text("Wujee's AI", style = MaterialTheme.typography.headlineSmall, color = Ink)
         Spacer(Modifier.height(6.dp))
         Text(
-            "先回答两个问题，后面的对话会按你的情况来。",
+            "先回答三个问题，后面的对话会按你的情况来。",
             style = MaterialTheme.typography.bodySmall,
             color = InkSoft
         )
 
         Spacer(Modifier.height(34.dp))
 
-        Text("1 · 你的专业 / 职业", style = MaterialTheme.typography.titleSmall, color = Ink)
+        Text("1 · 你的名字 / 想让我怎么称呼你", style = MaterialTheme.typography.titleSmall, color = Ink)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("例如：Wujee", style = MaterialTheme.typography.bodySmall) },
+            shape = RoundedCornerShape(12.dp),
+            colors = darkField()
+        )
+
+        Spacer(Modifier.height(22.dp))
+
+        Text("2 · 你的专业 / 职业", style = MaterialTheme.typography.titleSmall, color = Ink)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = profession,
@@ -96,7 +111,7 @@ fun OnboardingScreen(vm: MainViewModel) {
 
         Spacer(Modifier.height(22.dp))
 
-        Text("2 · 你的性别", style = MaterialTheme.typography.titleSmall, color = Ink)
+        Text("3 · 你的性别", style = MaterialTheme.typography.titleSmall, color = Ink)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = gender,
@@ -116,7 +131,7 @@ fun OnboardingScreen(vm: MainViewModel) {
         Spacer(Modifier.height(36.dp))
 
         Button(
-            onClick = { vm.completeOnboarding(profession, gender) },
+            onClick = { vm.completeOnboarding(profession, gender, name) },
             enabled = ready,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),

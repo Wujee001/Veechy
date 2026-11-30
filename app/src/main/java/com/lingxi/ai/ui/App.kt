@@ -6,7 +6,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-15
- * 版本：      1.11.6
+ * 版本：      1.15.4
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -14,8 +14,12 @@
 package com.lingxi.ai.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -23,8 +27,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -32,6 +38,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -150,8 +157,43 @@ fun App(vm: MainViewModel = viewModel()) {
                     .padding(horizontal = 16.dp, vertical = 96.dp)
             )
         }
+
+            // 老用户一次性名字弹窗：保存或跳过后都不再出现
+            if (vm.showNamePrompt) NamePromptDialog(vm)
         }
     }
+}
+
+@Composable
+private fun NamePromptDialog(vm: MainViewModel) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { vm.saveUserName("") },
+        title = { Text("怎么称呼你？") },
+        text = {
+            Column {
+                Text(
+                    "告诉我你的名字或昵称，以后就不会把 Veechy 当成你了。只保存在本机。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSoft
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("例如：Wujee", style = MaterialTheme.typography.bodySmall) }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.saveUserName(name) }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = { vm.saveUserName("") }) { Text("以后再说") }
+        }
+    )
 }
 
 @Composable

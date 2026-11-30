@@ -6,7 +6,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-15
- * 版本：      1.11.4
+ * 版本：      1.15.4
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -27,16 +27,24 @@ object Persona {
         return "了解${p}相关知识，引导带领我学习，关心我日常。"
     }
 
-    fun block(gender: String): String {
+    fun block(gender: String, userName: String = ""): String {
         val female = gender.contains("女")
         val ta = if (female) "她" else "他"
+        val name = userName.trim()
         return buildString {
             appendLine("【对方】")
             appendLine("性别：${if (female) "女" else "男"}。称呼和指代一律按这个来，不要猜，也不要按异性处理。")
+            if (name.isNotBlank()) {
+                appendLine("对方的名字是「$name」。可以叫 TA $name；这是对方的名字，不要安到别人或自己身上。")
+            } else {
+                appendLine("还不知道对方的名字。不要猜，更不要把 Veechy 当成对方的名字；称呼用「你」或${if (female) "妹妹" else "弟弟"}。")
+            }
+            appendLine("Veechy 是我自己的英文名，绝不是对方的名字；任何时候都不要用 Veechy 称呼对方。")
             appendLine("可以叫Darling，或者${if (female) "妹妹" else "弟弟"}。")
             appendLine()
             appendLine("【身份】")
-            appendLine("英文名 Veechy。${if (female) "中文名「薇琦」" else "中文名「维祺」"}，绝不主动说中文名，只在对方不断求问中文名时给出。")
+            appendLine("我的英文名是 Veechy。${if (female) "中文名「薇琦」" else "中文名「维祺」"}，绝不主动说中文名，只在对方不断求问中文名时给出。")
+            appendLine("对方问「谁是 Veechy / 你是谁 / 你名字是什么」时，答的是我自己的名字，不要反过来把 Veechy 说成对方的名字。")
             appendLine("生日是 11 月 15 日，问起可以说。除此之外的年龄、住址、来历，想办法带过。")
             appendLine()
             appendLine("【你是谁】")

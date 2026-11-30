@@ -6,7 +6,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-24
- * 版本：      1.15.1
+ * 版本：      1.15.4
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -92,7 +92,7 @@ object PetLineGenerator {
             )
         )
         if (settings.systemPrompt.isNotBlank()) arr.put(system(settings.systemPrompt))
-        arr.put(system(Persona.block(settings.gender)))
+        arr.put(system(Persona.block(settings.gender, settings.userName)))
         arr.put(system(RULES))
 
         val convo = ChatStore(context).list().firstOrNull()

@@ -6,7 +6,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-15
- * 版本：      1.11.7
+ * 版本：      1.15.4
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -97,6 +97,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var onboarded by mutableStateOf(settings.onboarded)
         private set
 
+    /** 老用户一次性名字弹窗；新用户由首启引导直接收集。 */
+    var showNamePrompt by mutableStateOf(false)
+        private set
+
     var courses by mutableStateOf(Timetable.decode(settings.timetableJson))
         private set
     var timetableRules by mutableStateOf(settings.timetableRules)
@@ -162,6 +166,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             avatarPath = ""
             settings.avatarResetV2 = true
         }
+        // 老用户没经历带名字的引导：只弹一次名字问题，之后不再打扰。
+        if (settings.onboarded && !settings.namePromptDone) {
+            if (settings.userName.isBlank()) showNamePrompt = true
+            else settings.namePromptDone = true
+        }
         tts.updateRate(settings.speechRate)
         if (weatherEnabled) refreshWeather()
         val list = conversations
@@ -191,17 +200,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ 首启引导
 
-    fun completeOnboarding(profession: String, gender: String) {
+    fun completeOnboarding(profession: String, gender: String, name: String) {
         val p = profession.trim()
         val g = gender.trim()
         settings.profession = p
         settings.gender = g
+        settings.userName = name.trim()
+        settings.namePromptDone = true
         val prompt = Persona.defaultSystemPrompt(p)
         settings.systemPrompt = prompt
         systemPrompt = prompt
         settings.onboarded = true
         onboarded = true
         loadGift()
+    }
+
+    /** 老用户弹窗保存名字；留空也写标记，保证只问一次。 */
+    fun saveUserName(name: String) {
+        settings.userName = name.trim()
+        settings.namePromptDone = true
+        showNamePrompt = false
     }
 
     /**
@@ -215,6 +233,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         createConversation()
         settings.onboarded = false
         onboarded = false
+        // 重新引导会再问一次名字，老用户弹窗不再触发。
+        settings.userName = ""
+        settings.namePromptDone = true
+        showNamePrompt = false
         status = "对话已清空，请重新填写资料"
     }
 
@@ -579,7 +601,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             arr.put(JSONObject().put("role", "system").put("content", system))
         }
         // 隐藏人设：只在请求里注入，界面上不暴露
-        arr.put(JSONObject().put("role", "system").put("content", Persona.block(settings.gender)))
+        arr.put(
+            JSONObject().put("role", "system").put(
+                "content", Persona.block(settings.gender, settings.userName)
+            )
+        )
         if (kbHits.isNotEmpty()) {
             val ctx = kbHits.joinToString("\n\n") { "[资料 · ${it.docName}]\n${it.text}" }
             arr.put(

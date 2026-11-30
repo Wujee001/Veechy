@@ -6,7 +6,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-15
- * 版本：      1.11.6
+ * 版本：      1.15.4
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -224,6 +224,16 @@ class SettingsStore(context: Context) {
         get() = sp.getString(KEY_GENDER, "") ?: ""
         set(value) = sp.edit().putString(KEY_GENDER, value).apply()
 
+    /** 用户的名字 / 昵称，注入人设，避免把 Veechy 误当成对方的名字。 */
+    var userName: String
+        get() = sp.getString(KEY_USER_NAME, "") ?: ""
+        set(value) = sp.edit().putString(KEY_USER_NAME, value).apply()
+
+    /** 老用户一次性名字弹窗是否已处理。 */
+    var namePromptDone: Boolean
+        get() = sp.getBoolean(KEY_NAME_PROMPT_DONE, false)
+        set(value) = sp.edit().putBoolean(KEY_NAME_PROMPT_DONE, value).apply()
+
     var giftLoaded: Boolean
         get() = sp.getBoolean(KEY_GIFT, false)
         set(value) = sp.edit().putBoolean(KEY_GIFT, value).apply()
@@ -294,6 +304,8 @@ class SettingsStore(context: Context) {
         private const val KEY_ONBOARDED = "onboarded"
         private const val KEY_PROFESSION = "profession"
         private const val KEY_GENDER = "gender"
+        private const val KEY_USER_NAME = "user_name"
+        private const val KEY_NAME_PROMPT_DONE = "name_prompt_done_v1"
         private const val KEY_GIFT = "gift_loaded"
         private const val KEY_TT = "timetable_json"
         private const val KEY_TT_RULES = "timetable_rules"
