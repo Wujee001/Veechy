@@ -6,7 +6,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-15
- * 版本：      1.12.0
+ * 版本：      1.15.0
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -395,7 +395,7 @@ fun SettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text("放在桌面上", style = MaterialTheme.typography.bodyMedium, color = Ink)
                         Text(
-                            "1.2 cm 三维小人，会走会跳会躺，点一下会互动",
+                            "1.2 cm 立绘小人，会跳会躺会挥手，点一下回你一句",
                             style = MaterialTheme.typography.labelSmall,
                             color = InkSoft
                         )
@@ -432,9 +432,9 @@ fun SettingsScreen(
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("定时冒一句话", style = MaterialTheme.typography.bodyMedium, color = Ink)
+                        Text("戳一下回一句", style = MaterialTheme.typography.bodyMedium, color = Ink)
                         Text(
-                            "隔 1–3 小时说一句，走模型、顺着当前对话与人设，很短；会耗少量 token",
+                            "戳她时顺当前会话回 20~30 字，走模型、会耗少量 token；小气泡显示",
                             style = MaterialTheme.typography.labelSmall,
                             color = InkSoft
                         )
@@ -444,14 +444,6 @@ fun SettingsScreen(
                         onCheckedChange = { on ->
                             PetPrefs.setMessagesEnabled(ctx, on)
                             petMsg = on
-                            if (petOn) {
-                                runCatching {
-                                    ctx.startService(
-                                        Intent(ctx, PetService::class.java)
-                                            .setAction(PetService.ACTION_RELOAD)
-                                    )
-                                }
-                            }
                         },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,

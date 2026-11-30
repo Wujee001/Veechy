@@ -1,12 +1,12 @@
 /**
- * 桌宠定时留言生成模块
+ * 桌宠戳一戳回复生成模块
  *
- * 拼装人设、真实时间、课表与对话历史，走模型生成一句话。
- * 断网或未配置时回落本地台词，保证气泡不空；模型失败原因写入运行日志。
+ * 拼装人设、真实时间、课表与对话历史，走模型生成一句 20~30 字的简短回复。
+ * 断网或未配置时回落本地台词；模型失败原因写入运行日志。
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-24
- * 版本：      1.12.0
+ * 版本：      1.15.0
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -25,35 +25,35 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 定时冒出的那句话。
+ * 被戳一下时冒出的那句话。
  *
- * 走模型：注入真实时间、课表、用户提示词、隐藏人设，以及当前对话的最近几轮，
- * 让 TA 像突然想起你一样主动说一句，只有一句。
- * 断网 / 未配置 API / 生成失败时退回本地台词，保证气泡不会空。
+ * 走模型：注入真实时间、课表、用户提示词、隐藏人设，以及当前对话最近几轮，
+ * 让 TA 顺着当前会话简短回一句（20~30 字），显示在脑袋旁边的小气泡里。
+ * 断网 / 未配置 API / 生成失败时退回本地短句，保证气泡不会空。
  */
 object PetLineGenerator {
 
     private const val RULES =
-        "现在你要主动给对方发一句话，就像突然想起 TA。\n" +
+        "对方刚刚戳了你一下，你要顺着上面的对话简短回一句。\n" +
             "要求：\n" +
-            "1）只说一句，不超过 30 字；不要写〔〕、不要引号、不要表情、不要解释。\n" +
+            "1）20~30 个字，只说一句；不要写〔〕、不要引号、不要表情、不要解释。\n" +
             "2）语气符合人设：温柔里带一点掌控感，不客套、不喊口号。\n" +
-            "3）优先顺着上面的对话历史自然延续；没有可接的话，再结合真实时间或课表关心一句。\n" +
+            "3）优先接住对方刚才的话；没有可接的话，再结合真实时间或课表关心一句。\n" +
             "4）不许编造现实：不要说你在做什么、不要说看到对方在做什么、不要虚构事件。\n" +
-            "5）不要重复最近已经说过的话。"
+            "5）小气泡里显示，别写长句，别分点。"
 
-    suspend fun generate(context: Context): String {
+    suspend fun generatePoke(context: Context): String {
         val remote = try {
             remote(context)
         } catch (t: Throwable) {
-            MlnLog.w("PetLine", "定时留言走模型失败，回落本地台词", t)
+            MlnLog.w("PetPoke", "戳一下回复走模型失败，回落本地短句", t)
             null
         }
         if (!remote.isNullOrBlank()) {
-            MlnLog.i("PetLine", "定时留言已走模型生成，本次消耗少量 token")
+            MlnLog.i("PetPoke", "戳一下回复已走模型生成，本次消耗少量 token")
             return remote
         }
-        return PetMessages.scheduled(context)
+        return PetMessages.tap(context)
     }
 
     private suspend fun remote(context: Context): String {
@@ -93,7 +93,7 @@ object PetLineGenerator {
                     .put("content", text)
             )
         }
-        arr.put(JSONObject().put("role", "user").put("content", "（该你主动开口了，一句话。）"))
+        arr.put(JSONObject().put("role", "user").put("content", "（对方戳了你一下，简短回一句。）"))
 
         val sb = StringBuilder()
         ApiClient().streamChat(
@@ -115,9 +115,9 @@ object PetLineGenerator {
         val line = noVoice.split('\n').firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         val unquoted = line.trim('「', '」', '"', '\'', '“', '”', ' ', '…')
         if (unquoted.isBlank()) return ""
-        // 只保留第一句
+        // 只保留第一句，并压到小气泡能容纳的 30 字内
         val end = Regex("[。！？!?]").find(unquoted)
         val sentence = if (end != null) unquoted.substring(0, end.range.last + 1) else unquoted
-        return sentence.take(45).trim()
+        return sentence.take(30).trim()
     }
 }

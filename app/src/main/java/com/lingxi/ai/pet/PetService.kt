@@ -1,12 +1,13 @@
 /**
  * 桌面宠物服务模块
  *
- * 实现悬浮窗桌宠、动画与前台通知。
- * 作为前台 Service 运行，接收 ACTION_RELOAD 与 ACTION_STOP。
+ * 实现悬浮窗桌宠、互动气泡与前台通知。
+ * 作为前台 Service 运行，接收 ACTION_STOP。
+ * 戳一下会顺着当前对话生成 20~30 字短回复，显示在脑袋旁边的小气泡里。
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-23
- * 版本：      1.12.0
+ * 版本：      1.15.0
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -20,23 +21,18 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Color as AColor
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.provider.Settings
 import android.util.TypedValue
+import android.view.Choreographer
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.core.app.ServiceCompat
 import com.lingxi.ai.MainActivity
 import com.lingxi.ai.R
@@ -48,57 +44,37 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.random.Random
+import kotlin.math.roundToInt
 
 /**
- * 桌面小 Veechy：1.2 cm 高的三维小人。
+ * 桌面小 Veechy：约 1.2 cm 高的立绘小人。
  *
  * 人物由 VeechyView 以静态立绘差分呈现（呼吸/浮动/眨眼由代码补足），
- * 自己会走、跳、坐、躺、挥手；点她会互动。
- * 每隔 1–3 小时主动说一句话：这句话走模型（人设 + 真实时间 + 当前对话历史），
- * 显示在紫蓝气泡里，同时并入当前对话。
+ * 会跳、坐、躺、挥手；不左右走动。点她会顺着当前会话回一句短消息，
+ * 显示在脑袋旁边的小气泡里，同时并入当前对话。
  */
 class PetService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.lingxi.ai.pet.STOP"
-        const val ACTION_RELOAD = "com.lingxi.ai.pet.RELOAD"
     }
 
     private lateinit var wm: WindowManager
     private var root: LinearLayout? = null
     private lateinit var chibi: VeechyView
-    private lateinit var bubble: TextView
     private lateinit var params: WindowManager.LayoutParams
 
-    private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var msgJob: Job? = null
-    private var hideBubble: Runnable? = null
+    private var pokeJob: Job? = null
+
+    // 拖动：收集每帧位移，只在 Choreographer 回调里更新一次 WindowManager，避免卡顿。
+    private var pendingDx = 0f
+    private var pendingDy = 0f
+    private var layoutPending = false
 
     private fun mm(v: Float): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_MM, v, resources.displayMetrics
     ).toInt()
-
-    private val msgRunnable = object : Runnable {
-        override fun run() {
-            if (PetPrefs.enabled(this@PetService) && PetPrefs.messagesEnabled(this@PetService)) {
-                msgJob = scope.launch {
-                    val text = PetLineGenerator.generate(this@PetService)
-                    if (text.isNotBlank()) {
-                        // 先落盘再展示：服务销毁打断时不丢这条留言
-                        PetOutbox.push(this@PetService, text)
-                        PetBus.emit()
-                        if (root != null) {
-                            showBubble(text, 16000)
-                            chibi.wave()
-                        }
-                    }
-                }
-            }
-            handler.postDelayed(this, nextDelay())
-        }
-    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -114,17 +90,10 @@ class PetService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                PetPrefs.setEnabled(this, false)
-                stopSelf()
-                return START_NOT_STICKY
-            }
-
-            ACTION_RELOAD -> {
-                handler.removeCallbacks(msgRunnable)
-                handler.postDelayed(msgRunnable, nextDelay())
-            }
+        if (intent?.action == ACTION_STOP) {
+            PetPrefs.setEnabled(this, false)
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         if (!Settings.canDrawOverlays(this) || !PetPrefs.enabled(this)) {
@@ -132,17 +101,13 @@ class PetService : Service() {
             return START_NOT_STICKY
         }
 
-        if (root == null) {
-            attach()
-            handler.postDelayed(msgRunnable, nextDelay())
-        }
+        if (root == null) attach()
         return START_STICKY
     }
 
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
-        // 先让进行中的留言生成完成并入队，最多宽限 2 秒，避免整条消息被取消丢弃
-        val finishing = msgJob
+        // 戳一下的回复若还在生成，给 2 秒宽限，避免整条消息被取消丢弃
+        val finishing = pokeJob
         if (finishing != null && finishing.isActive) {
             CoroutineScope(Dispatchers.Main.immediate).launch {
                 withTimeoutOrNull(2000) { finishing.join() }
@@ -162,21 +127,6 @@ class PetService : Service() {
     private fun attach() {
         val metrics = resources.displayMetrics
 
-        bubble = TextView(this).apply {
-            visibility = View.GONE
-            setTextColor(AColor.WHITE)
-            textSize = 12.5f
-            maxWidth = mm(38f)
-            setPadding(mm(3f), mm(2f), mm(3f), mm(2f))
-            background = GradientDrawable().apply {
-                cornerRadius = mm(4f).toFloat()
-                orientation = GradientDrawable.Orientation.LEFT_RIGHT
-                colors = intArrayOf(0xE07C5CFF.toInt(), 0xE04DA3FF.toInt())
-                setStroke(1, 0x66FFFFFF)
-            }
-            elevation = 8f
-        }
-
         chibi = VeechyView(this).apply {
             layoutParams = LinearLayout.LayoutParams(mm(26f), mm(19f))
         }
@@ -184,8 +134,8 @@ class PetService : Service() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
             addView(chibi)
-            addView(bubble)
         }
 
         params = WindowManager.LayoutParams(
@@ -193,7 +143,8 @@ class PetService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -216,7 +167,7 @@ class PetService : Service() {
             }
 
             override fun onLongPress(e: MotionEvent) {
-                showBubble(PetMessages.longPress(this@PetService))
+                chibi.showBubble(PetMessages.longPress(this@PetService), 5000)
             }
 
             override fun onScroll(
@@ -225,18 +176,19 @@ class PetService : Service() {
                 distanceX: Float,
                 distanceY: Float
             ): Boolean {
-                params.x -= distanceX.toInt()
-                params.y -= distanceY.toInt()
-                clamp()
-                runCatching { wm.updateViewLayout(container, params) }
+                pendingDx += distanceX
+                pendingDy += distanceY
+                scheduleLayout()
                 return true
             }
         })
 
         container.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    applyPendingLayout()
                     PetPrefs.savePosition(this, params.x, params.y)
+                }
             }
             gesture.onTouchEvent(ev)
             true
@@ -246,6 +198,23 @@ class PetService : Service() {
         root = container
         clamp()
         runCatching { wm.updateViewLayout(container, params) }
+    }
+
+    private fun scheduleLayout() {
+        if (layoutPending) return
+        layoutPending = true
+        Choreographer.getInstance().postFrameCallback { applyPendingLayout() }
+    }
+
+    private fun applyPendingLayout() {
+        layoutPending = false
+        if (pendingDx == 0f && pendingDy == 0f) return
+        params.x -= pendingDx.roundToInt()
+        params.y -= pendingDy.roundToInt()
+        pendingDx = 0f
+        pendingDy = 0f
+        clamp()
+        root?.let { runCatching { wm.updateViewLayout(it, params) } }
     }
 
     private fun clamp() {
@@ -268,26 +237,21 @@ class PetService : Service() {
 
     private fun react() {
         chibi.poke()
-        showBubble(PetMessages.tap(this), 5000)
-    }
-
-    private fun showBubble(text: String, holdMs: Long = 7000) {
-        if (text.isBlank()) return
-        bubble.text = text
-        bubble.visibility = View.VISIBLE
-        bubble.alpha = 0f
-        bubble.animate().alpha(1f).setDuration(180).start()
-        hideBubble?.let { handler.removeCallbacks(it) }
-        val hide = Runnable {
-            bubble.animate().alpha(0f).setDuration(220).withEndAction {
-                bubble.visibility = View.GONE
-            }.start()
+        if (!PetPrefs.messagesEnabled(this)) {
+            chibi.showBubble(PetMessages.tap(this), 5000)
+            return
         }
-        hideBubble = hide
-        handler.postDelayed(hide, holdMs)
+        pokeJob?.cancel()
+        pokeJob = scope.launch {
+            val text = PetLineGenerator.generatePoke(this@PetService)
+            if (text.isNotBlank()) {
+                // 先落盘再展示：服务销毁打断时不丢这条回复
+                PetOutbox.push(this@PetService, text)
+                PetBus.emit()
+                if (root != null) chibi.showBubble(text, 7000)
+            }
+        }
     }
-
-    private fun nextDelay(): Long = Random.nextLong(60, 181) * 60_000L
 
     // ------------------------------------------------------------ 通知
 
@@ -296,7 +260,7 @@ class PetService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(channelId, "桌面小 Veechy", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "桌宠与定时留言"
+                description = "桌宠与戳一戳互动"
                 setShowBadge(false)
             }
         )

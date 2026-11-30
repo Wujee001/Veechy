@@ -1,12 +1,12 @@
 /**
  * Veechy 立绘桌宠视图模块
  *
- * 以静态 PNG 立绘差分呈现桌宠：保留原六态行为链，用呼吸缩放、浮动、
- * 眨眼切帧与左右位移补足动态感；不依赖三维渲染，无额外第三方库。
+ * 以静态 PNG 立绘差分呈现桌宠：按图片实际可见像素归一化，呼吸/浮动/眨眼补动感；
+ * 气泡直接画在人物头部旁边，小字自动换行；不走来走去，不依赖三维渲染。
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-30
- * 版本：      1.14.1
+ * 版本：      1.15.0
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -17,27 +17,32 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.TypedValue
 import android.view.View
 import com.lingxi.ai.R
 import java.util.Calendar
 import java.util.Random
-import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * 1.2 cm 高的 Veechy 立绘桌宠。
+ * 约 1.2 cm 高的 Veechy 立绘桌宠。
  *
- * 行为链：发呆 → 走来走去 → 跳一下 → 坐下 → 躺下 → 挥手，
+ * 行为链：发呆 → 跳一下 → 挥手 → 坐下 → 躺下 → 发呆，
  * 每态从对应差分图中随机取一张；点她会切到挥手或惊喜表情。
- * 素材为静态帧，动感由代码补呼吸、浮动、眨眼与位移实现。
+ * 立绘按「非透明像素」边界缩放对齐，避免透明留白造成边缘忽大忽小或像被裁掉。
+ * 不会左右走动（静态差分没有迈腿动作，走起来很怪）。
  */
 class VeechyView(context: Context) : View(context) {
 
-    private enum class Act { IDLE, WALK, JUMP, WAVE, SIT, LIE }
+    private enum class Act { IDLE, JUMP, WAVE, SIT, LIE }
 
     /** 各行为态可用的立绘资源。静态差分，不做逐帧动画。 */
     private val poseSets = mapOf(
@@ -45,9 +50,7 @@ class VeechyView(context: Context) : View(context) {
             R.drawable.vee_01_front_with_bichon,
             R.drawable.vee_10_calm_hug,
             R.drawable.vee_16_smiling_cuddle,
-            R.drawable.vee_17_standing_with_bichon
-        ),
-        Act.WALK to intArrayOf(
+            R.drawable.vee_17_standing_with_bichon,
             R.drawable.vee_02_side_with_bichon,
             R.drawable.vee_07_curious_hug,
             R.drawable.vee_03_back_view,
@@ -74,31 +77,43 @@ class VeechyView(context: Context) : View(context) {
         )
     )
 
+    private val blinkRes = R.drawable.vee_05_sleepy_hug_bichon
+
     @Volatile
     private var currentPose: Bitmap? = null
+    private var currentRes = 0
     private val cache = HashMap<Int, Bitmap>()
-    private val blinkPose: Bitmap by lazy { bitmap(R.drawable.vee_05_sleepy_hug_bichon) }
+    private val boundsCache = HashMap<Int, Rect>()
+    private val blinkPose: Bitmap by lazy { bitmap(blinkRes) }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val dstRect = RectF()
     private val rnd = Random()
 
-    /** 人物实际身高：12 mm。 */
-    private val figurePx = TypedValue.applyDimension(
-        TypedValue.COMPLEX_UNIT_MM, 12f, resources.displayMetrics
-    )
+    /** 人物实际身高：12 mm。按可见像素而非整张 PNG 计算。 */
+    private val figurePx = mm(12f)
 
     private var state = Act.IDLE
     private var stateStart = 0L
     private var stateDur = 3000L
 
-    private var rootX = 0f
-    private var startX = 0f
-    private var targetX = 0f
     private var yDrift = 0f
-
     private var blinkStart = 0L
     private var nextBlinkAt = 0L
     private var jumpHeight = 0f
+
+    // 脑袋旁边的小气泡：直接画在画布上，跟着桌宠一起被拖动。
+    private var bubbleText: String? = null
+    private var bubbleStart = 0L
+    private var bubbleHoldMs = 6000L
+    private val bubbleRect = RectF()
+    private val bubbleTail = Path()
+    private val bubbleBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xE07C5CFF.toInt()
+    }
+    private val bubbleTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = sp(8f)
+    }
 
     private val frame = object : Runnable {
         override fun run() {
@@ -107,10 +122,20 @@ class VeechyView(context: Context) : View(context) {
         }
     }
 
+    private fun mm(v: Float): Float = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_MM, v, resources.displayMetrics
+    )
+
+    private fun sp(v: Float): Float = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics
+    )
+
     private fun bitmap(resId: Int): Bitmap {
         cache[resId]?.let { return it }
         val opt = BitmapFactory.Options().apply {
-            inSampleSize = 2
+            // @2x 素材保留原始分辨率，由 dstRect + FILTER_BITMAP_FLAG 平滑缩放，
+            // 避免 inSampleSize 降采样带来的边缘锯齿/毛边。
+            inSampleSize = 1
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val bmp = BitmapFactory.decodeResource(resources, resId, opt)
@@ -119,9 +144,37 @@ class VeechyView(context: Context) : View(context) {
         return bmp
     }
 
+    /** 取真正有内容的区域（alpha > 12），消除各差分图透明留白不一致。 */
+    private fun visibleBounds(resId: Int, bmp: Bitmap): Rect {
+        boundsCache[resId]?.let { return it }
+        val w = bmp.width
+        val h = bmp.height
+        val pixels = IntArray(w * h)
+        bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+        var l = w
+        var t = h
+        var r = -1
+        var b = -1
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                if ((pixels[row + x] ushr 24) > 12) {
+                    if (x < l) l = x
+                    if (x > r) r = x
+                    if (y < t) t = y
+                    if (y > b) b = y
+                }
+            }
+        }
+        val rect = if (r < 0) Rect(0, 0, w, h) else Rect(l, t, r + 1, b + 1)
+        boundsCache[resId] = rect
+        return rect
+    }
+
     private fun pickPose() {
         val set = poseSets[state] ?: return
-        currentPose = bitmap(set[rnd.nextInt(set.size)])
+        currentRes = set[rnd.nextInt(set.size)]
+        currentPose = bitmap(currentRes)
     }
 
     override fun onAttachedToWindow() {
@@ -143,24 +196,95 @@ class VeechyView(context: Context) : View(context) {
         advance(t)
         applyPose(t)
 
-        val pose = if (blink(t)) blinkPose else currentPose
-        if (pose == null || pose.isRecycled) return
+        val blinking = blink(t)
+        val res = if (blinking) blinkRes else currentRes
+        val pose = if (blinking) blinkPose else currentPose
+        if (res == 0 || pose == null || pose.isRecycled) return
 
-        // 按高度归一化，底边对齐，避免横躺立绘与竖立立绘切换时忽大忽小。
-        val scale = figurePx / pose.height.toFloat()
-        val w = pose.width * scale
-        val h = pose.height * scale
+        // 按可见像素归一化：底边对齐，躺姿/站姿切换时不会忽大忽小。
+        val bounds = visibleBounds(res, pose)
+        val scale = figurePx / bounds.height().coerceAtLeast(1).toFloat()
+        val w = bounds.width().coerceAtLeast(1) * scale
+        val h = figurePx
         val breathing = 1f + sin(t / 520f) * 0.012f
-        // 底边对齐（略微上收 4%），跳跃时整体上移。
         val bottom = height - h * 0.04f + yDrift - jumpHeight * figurePx
-        val left = width / 2f + rootX - w / 2f
-
-        // 必须用带 dstRect 的重载真正缩放：@2x 原图约 600×800 px，
-        // 直接按原尺寸画会被 19mm 高的容器裁掉下半身，只露出头部。
+        val left = width / 2f - w / 2f
         val drawnH = h * breathing
+
         dstRect.set(left, bottom - drawnH, left + w, bottom)
         paint.alpha = if (isNight()) 205 else 255
-        canvas.drawBitmap(pose, null, dstRect, paint)
+        canvas.drawBitmap(pose, bounds, dstRect, paint)
+
+        drawBubble(canvas, t, dstRect)
+    }
+
+    // ------------------------------------------------------------ 小气泡
+
+    fun showBubble(text: String, holdMs: Long = 6000) {
+        if (text.isBlank()) return
+        bubbleText = text
+        bubbleStart = now()
+        bubbleHoldMs = holdMs
+        invalidate()
+    }
+
+    private fun drawBubble(canvas: Canvas, t: Long, figure: RectF) {
+        val msg = bubbleText
+        if (msg.isNullOrBlank()) {
+            bubbleText = null
+            return
+        }
+        val elapsed = t - bubbleStart
+        if (elapsed >= bubbleHoldMs) {
+            bubbleText = null
+            return
+        }
+        val alpha = when {
+            elapsed < 160 -> ((elapsed.toFloat() / 160f) * 255).toInt().coerceIn(0, 255)
+            elapsed > bubbleHoldMs - 220 ->
+                (((bubbleHoldMs - elapsed).toFloat() / 220f) * 255).toInt().coerceIn(0, 255)
+            else -> 255
+        }
+
+        val maxW = mm(13f).toInt().coerceAtLeast(1)
+        val layout = StaticLayout.Builder.obtain(msg, 0, msg.length, bubbleTextPaint, maxW)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(0f, 1.05f)
+            .setIncludePad(false)
+            .build()
+
+        val pad = mm(1.6f)
+        val bw = (layout.width + pad * 2f).coerceAtMost(width - mm(2f))
+        val bh = layout.height + pad * 2f
+        val headX = figure.centerX()
+        val headY = figure.top + figure.height() * 0.16f
+
+        var bx = headX + figure.width() * 0.34f
+        var by = headY - bh * 0.55f
+        if (bx + bw > width - mm(1f)) bx = headX - figure.width() * 0.34f - bw
+        bx = bx.coerceIn(mm(1f), (width - bw - mm(1f)).coerceAtLeast(mm(1f)))
+        by = by.coerceIn(mm(1f), (height - bh - mm(1f)).coerceAtLeast(mm(1f)))
+
+        bubbleRect.set(bx, by, bx + bw, by + bh)
+        bubbleBg.alpha = alpha
+        bubbleTextPaint.alpha = alpha
+        canvas.drawRoundRect(bubbleRect, mm(2.4f), mm(2.4f), bubbleBg)
+
+        // 小尖角指向脑袋
+        val anchorX = if (bx > headX) bx else bx + bw
+        val tipX = if (bx > headX) anchorX + mm(2f) else anchorX - mm(2f)
+        val tipY = by + bh * 0.62f
+        bubbleTail.reset()
+        bubbleTail.moveTo(anchorX, tipY - mm(1.2f))
+        bubbleTail.lineTo(tipX, tipY)
+        bubbleTail.lineTo(anchorX, tipY + mm(1.2f))
+        bubbleTail.close()
+        canvas.drawPath(bubbleTail, bubbleBg)
+
+        canvas.save()
+        canvas.translate(bx + pad, by + pad)
+        layout.draw(canvas)
+        canvas.restore()
     }
 
     // ------------------------------------------------------------ 对外动作
@@ -184,7 +308,6 @@ class VeechyView(context: Context) : View(context) {
 
     private fun advance(t: Long) {
         if (t - stateStart < stateDur) return
-        if (state == Act.WALK) rootX = targetX
         chooseNext(t)
     }
 
@@ -192,18 +315,16 @@ class VeechyView(context: Context) : View(context) {
         val r = rnd.nextFloat()
         val next = if (isNight()) {
             when {
-                r < 0.45f -> Act.LIE
-                r < 0.65f -> Act.SIT
-                r < 0.90f -> Act.IDLE
-                else -> Act.WALK
+                r < 0.50f -> Act.LIE
+                r < 0.72f -> Act.SIT
+                else -> Act.IDLE
             }
         } else {
             when {
-                r < 0.34f -> Act.WALK
-                r < 0.50f -> Act.IDLE
-                r < 0.62f -> Act.JUMP
-                r < 0.72f -> Act.WAVE
-                r < 0.86f -> Act.SIT
+                r < 0.34f -> Act.IDLE
+                r < 0.50f -> Act.JUMP
+                r < 0.62f -> Act.WAVE
+                r < 0.78f -> Act.SIT
                 else -> Act.LIE
             }
         }
@@ -213,36 +334,22 @@ class VeechyView(context: Context) : View(context) {
     private fun setState(act: Act, t: Long) {
         state = act
         stateStart = t
-        when (act) {
-            Act.IDLE -> stateDur = 2600 + rnd.nextInt(2600).toLong()
-            Act.WALK -> {
-                startX = rootX
-                targetX = -0.55f + rnd.nextFloat() * 1.1f
-                if (abs(targetX - rootX) < 0.18f) {
-                    targetX = if (rootX > 0) rootX - 0.45f else rootX + 0.45f
-                }
-                targetX = targetX.coerceIn(-0.58f, 0.58f)
-                stateDur = (abs(targetX - startX) / 0.30f * 1000).toLong().coerceAtLeast(800)
-            }
-            Act.JUMP -> stateDur = 1050
-            Act.WAVE -> stateDur = 2000
-            Act.SIT -> stateDur = 5000 + rnd.nextInt(4000).toLong()
-            Act.LIE -> stateDur = 7000 + rnd.nextInt(6000).toLong()
+        stateDur = when (act) {
+            Act.IDLE -> 2600 + rnd.nextInt(2600).toLong()
+            Act.JUMP -> 1050
+            Act.WAVE -> 2000
+            Act.SIT -> 5000 + rnd.nextInt(4000).toLong()
+            Act.LIE -> 7000 + rnd.nextInt(6000).toLong()
         }
         pickPose()
     }
 
     private fun applyPose(t: Long) {
         val u = ((t - stateStart).toFloat() / stateDur.toFloat()).coerceIn(0f, 1f)
-        val local = (t - stateStart) / 1000f
         var offsetY = 0f
         jumpHeight = 0f
 
         when (state) {
-            Act.WALK -> {
-                rootX = (startX + (targetX - startX) * u) * figurePx * 0.9f
-                offsetY = abs(sin(local * 7.5f)) * 0.06f
-            }
             Act.JUMP -> {
                 jumpHeight = if (u in 0.15f..0.85f) {
                     (sin(Math.PI * ((u - 0.15f) / 0.7f)).toFloat() * 0.26f).coerceAtLeast(0f)
@@ -252,7 +359,6 @@ class VeechyView(context: Context) : View(context) {
             Act.LIE -> offsetY = -0.12f
             else -> Unit
         }
-        if (state != Act.WALK) rootX *= 0.94f
         // offsetY 以 figurePx 为单位，叠加到底部对齐位置。
         yDrift = offsetY * figurePx
     }
