@@ -6,7 +6,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-30
- * 版本：      1.15.2
+ * 版本：      1.15.3
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -35,7 +35,7 @@ import kotlin.math.sin
 /**
  * 约 1.2 cm 高的 Veechy 立绘桌宠。
  *
- * 行为链：发呆 → 跳一下 → 挥手 → 坐下 → 躺下 → 发呆，
+ * 行为链：发呆 → 跳一下 → 挥手 → 躺下 → 发呆，
  * 每态从对应差分图中随机取一张；点她会切到挥手或惊喜表情。
  * 立绘使用裁切修正版 1.2 资源，按「非透明像素」边界缩放对齐，
  * 避免透明留白造成边缘忽大忽小或像被裁掉。
@@ -43,7 +43,7 @@ import kotlin.math.sin
  */
 class VeechyView(context: Context) : View(context) {
 
-    private enum class Act { IDLE, JUMP, WAVE, SIT, LIE }
+    private enum class Act { IDLE, JUMP, WAVE, LIE }
 
     /** 各行为态可用的立绘资源。静态差分，不做逐帧动画。 */
     private val poseSets = mapOf(
@@ -52,25 +52,16 @@ class VeechyView(context: Context) : View(context) {
             R.drawable.vee_10_calm,
             R.drawable.vee_16_cuddle,
             R.drawable.vee_17_standing_hug,
-            R.drawable.vee_02_side_hug_bichon,
             R.drawable.vee_07_curious,
-            R.drawable.vee_11_questioning,
-            R.drawable.vee_03_back_view,
-            R.drawable.vee_18_back_with_bichon
+            R.drawable.vee_11_questioning
         ),
         Act.JUMP to intArrayOf(
             R.drawable.vee_08_happy,
             R.drawable.vee_17_standing_hug
         ),
         Act.WAVE to intArrayOf(
-            R.drawable.vee_12_shy,
             R.drawable.vee_16_cuddle,
             R.drawable.vee_08_happy
-        ),
-        Act.SIT to intArrayOf(
-            R.drawable.vee_04_seated_hug_bichon,
-            R.drawable.vee_15_teary,
-            R.drawable.vee_09_jealous_annoyed
         ),
         Act.LIE to intArrayOf(
             R.drawable.vee_05_sleepy_hug_bichon,
@@ -355,16 +346,14 @@ class VeechyView(context: Context) : View(context) {
         val r = rnd.nextFloat()
         val next = if (isNight()) {
             when {
-                r < 0.50f -> Act.LIE
-                r < 0.72f -> Act.SIT
+                r < 0.60f -> Act.LIE
                 else -> Act.IDLE
             }
         } else {
             when {
-                r < 0.34f -> Act.IDLE
-                r < 0.50f -> Act.JUMP
-                r < 0.62f -> Act.WAVE
-                r < 0.78f -> Act.SIT
+                r < 0.40f -> Act.IDLE
+                r < 0.56f -> Act.JUMP
+                r < 0.68f -> Act.WAVE
                 else -> Act.LIE
             }
         }
@@ -378,7 +367,6 @@ class VeechyView(context: Context) : View(context) {
             Act.IDLE -> 2600 + rnd.nextInt(2600).toLong()
             Act.JUMP -> 1050
             Act.WAVE -> 2000
-            Act.SIT -> 5000 + rnd.nextInt(4000).toLong()
             Act.LIE -> 7000 + rnd.nextInt(6000).toLong()
         }
         pickPose()
@@ -395,7 +383,6 @@ class VeechyView(context: Context) : View(context) {
                     (sin(Math.PI * ((u - 0.15f) / 0.7f)).toFloat() * 0.26f).coerceAtLeast(0f)
                 } else 0f
             }
-            Act.SIT -> offsetY = -0.08f
             Act.LIE -> offsetY = -0.12f
             else -> Unit
         }
