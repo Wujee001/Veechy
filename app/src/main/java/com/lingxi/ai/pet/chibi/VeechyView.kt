@@ -6,7 +6,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-30
- * 版本：      1.14.0
+ * 版本：      1.14.1
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -18,6 +18,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import android.util.TypedValue
 import android.view.View
 import com.lingxi.ai.R
@@ -49,7 +50,7 @@ class VeechyView(context: Context) : View(context) {
         Act.WALK to intArrayOf(
             R.drawable.vee_02_side_with_bichon,
             R.drawable.vee_07_curious_hug,
-            R.drawable.vee_14_peeking,
+            R.drawable.vee_03_back_view,
             R.drawable.vee_18_back_with_bichon
         ),
         Act.JUMP to intArrayOf(
@@ -78,6 +79,7 @@ class VeechyView(context: Context) : View(context) {
     private val cache = HashMap<Int, Bitmap>()
     private val blinkPose: Bitmap by lazy { bitmap(R.drawable.vee_05_sleepy_hug_bichon) }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val dstRect = RectF()
     private val rnd = Random()
 
     /** 人物实际身高：12 mm。 */
@@ -149,16 +151,16 @@ class VeechyView(context: Context) : View(context) {
         val w = pose.width * scale
         val h = pose.height * scale
         val breathing = 1f + sin(t / 520f) * 0.012f
-        val baseY = height - h * 0.04f + yDrift
+        // 底边对齐（略微上收 4%），跳跃时整体上移。
+        val bottom = height - h * 0.04f + yDrift - jumpHeight * figurePx
         val left = width / 2f + rootX - w / 2f
-        val top = baseY - h * breathing - jumpHeight * figurePx
 
+        // 必须用带 dstRect 的重载真正缩放：@2x 原图约 600×800 px，
+        // 直接按原尺寸画会被 19mm 高的容器裁掉下半身，只露出头部。
+        val drawnH = h * breathing
+        dstRect.set(left, bottom - drawnH, left + w, bottom)
         paint.alpha = if (isNight()) 205 else 255
-        canvas.save()
-        canvas.translate(left + w / 2f, top + h / 2f)
-        canvas.scale(1f, breathing)
-        canvas.drawBitmap(pose, -w / 2f, -h / 2f, paint)
-        canvas.restore()
+        canvas.drawBitmap(pose, null, dstRect, paint)
     }
 
     // ------------------------------------------------------------ 对外动作
