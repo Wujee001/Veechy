@@ -40,7 +40,7 @@ import android.widget.TextView
 import androidx.core.app.ServiceCompat
 import com.lingxi.ai.MainActivity
 import com.lingxi.ai.R
-import com.lingxi.ai.pet.chibi.ChibiView
+import com.lingxi.ai.pet.chibi.VeechyView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,7 +53,7 @@ import kotlin.random.Random
 /**
  * 桌面小 Veechy：1.2 cm 高的三维小人。
  *
- * 人物由 ChibiView 程序化建模并实时渲染（骨骼 + 三维投影 + 体积光照），
+ * 人物由 VeechyView 以静态立绘差分呈现（呼吸/浮动/眨眼由代码补足），
  * 自己会走、跳、坐、躺、挥手；点她会互动。
  * 每隔 1–3 小时主动说一句话：这句话走模型（人设 + 真实时间 + 当前对话历史），
  * 显示在紫蓝气泡里，同时并入当前对话。
@@ -67,7 +67,7 @@ class PetService : Service() {
 
     private lateinit var wm: WindowManager
     private var root: LinearLayout? = null
-    private lateinit var chibi: ChibiView
+    private lateinit var chibi: VeechyView
     private lateinit var bubble: TextView
     private lateinit var params: WindowManager.LayoutParams
 
@@ -177,7 +177,7 @@ class PetService : Service() {
             elevation = 8f
         }
 
-        chibi = ChibiView(this).apply {
+        chibi = VeechyView(this).apply {
             layoutParams = LinearLayout.LayoutParams(mm(26f), mm(19f))
         }
 
