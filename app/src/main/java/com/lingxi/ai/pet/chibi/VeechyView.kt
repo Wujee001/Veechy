@@ -218,6 +218,28 @@ class VeechyView(context: Context) : View(context) {
         drawBubble(canvas, t, dstRect)
     }
 
+    /**
+     * 触摸命中检测：只有落在当前立绘的非透明像素上才响应。
+     * x/y 为本 View 的局部坐标；透明区域不占用点击。
+     */
+    fun hitTest(x: Float, y: Float): Boolean {
+        if (dstRect.width() <= 0f || dstRect.height() <= 0f) return false
+        if (x < dstRect.left || x > dstRect.right || y < dstRect.top || y > dstRect.bottom) return false
+
+        val t = now()
+        val blinking = blink(t)
+        val res = if (blinking) blinkRes else currentRes
+        val pose = if (blinking) blinkPose else currentPose
+        if (res == 0 || pose == null || pose.isRecycled) return false
+
+        val bounds = visibleBounds(res, pose)
+        val sx = (bounds.left + (x - dstRect.left) / dstRect.width() * bounds.width()).toInt()
+            .coerceIn(bounds.left, bounds.right - 1)
+        val sy = (bounds.top + (y - dstRect.top) / dstRect.height() * bounds.height()).toInt()
+            .coerceIn(bounds.top, bounds.bottom - 1)
+        return (pose.getPixel(sx, sy) ushr 24) > 40
+    }
+
     // ------------------------------------------------------------ 小气泡
 
     fun showBubble(text: String, holdMs: Long = 6000) {

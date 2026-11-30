@@ -72,6 +72,9 @@ class PetService : Service() {
     private var pendingDy = 0f
     private var layoutPending = false
 
+    // 只有从立绘可见像素上按下才开始手势；透明区域直接放过。
+    private var touchActive = false
+
     private fun mm(v: Float): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_MM, v, resources.displayMetrics
     ).toInt()
@@ -143,6 +146,7 @@ class PetService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
@@ -184,10 +188,19 @@ class PetService : Service() {
         })
 
         container.setOnTouchListener { _, ev ->
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                val localX = ev.x - chibi.left
+                val localY = ev.y - chibi.top
+                touchActive = chibi.hitTest(localX, localY)
+                if (!touchActive) return@setOnTouchListener false
+            }
+            if (!touchActive) return@setOnTouchListener false
+
             when (ev.actionMasked) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     applyPendingLayout()
                     PetPrefs.savePosition(this, params.x, params.y)
+                    touchActive = false
                 }
             }
             gesture.onTouchEvent(ev)
