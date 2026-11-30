@@ -6,7 +6,7 @@
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-30
- * 版本：      1.15.0
+ * 版本：      1.15.1
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -37,7 +37,8 @@ import kotlin.math.sin
  *
  * 行为链：发呆 → 跳一下 → 挥手 → 坐下 → 躺下 → 发呆，
  * 每态从对应差分图中随机取一张；点她会切到挥手或惊喜表情。
- * 立绘按「非透明像素」边界缩放对齐，避免透明留白造成边缘忽大忽小或像被裁掉。
+ * 立绘使用裁切修正版 1.2 资源，按「非透明像素」边界缩放对齐，
+ * 避免透明留白造成边缘忽大忽小或像被裁掉。
  * 不会左右走动（静态差分没有迈腿动作，走起来很怪）。
  */
 class VeechyView(context: Context) : View(context) {
@@ -47,32 +48,33 @@ class VeechyView(context: Context) : View(context) {
     /** 各行为态可用的立绘资源。静态差分，不做逐帧动画。 */
     private val poseSets = mapOf(
         Act.IDLE to intArrayOf(
-            R.drawable.vee_01_front_with_bichon,
-            R.drawable.vee_10_calm_hug,
-            R.drawable.vee_16_smiling_cuddle,
-            R.drawable.vee_17_standing_with_bichon,
-            R.drawable.vee_02_side_with_bichon,
-            R.drawable.vee_07_curious_hug,
+            R.drawable.vee_01_front_hug_bichon,
+            R.drawable.vee_10_calm,
+            R.drawable.vee_16_cuddle,
+            R.drawable.vee_17_standing_hug,
+            R.drawable.vee_02_side_hug_bichon,
+            R.drawable.vee_07_curious,
+            R.drawable.vee_11_questioning,
             R.drawable.vee_03_back_view,
             R.drawable.vee_18_back_with_bichon
         ),
         Act.JUMP to intArrayOf(
-            R.drawable.vee_08_happy_hug,
-            R.drawable.vee_12_surprised_hug
+            R.drawable.vee_08_happy,
+            R.drawable.vee_17_standing_hug
         ),
         Act.WAVE to intArrayOf(
-            R.drawable.vee_11_shy_hug,
-            R.drawable.vee_16_smiling_cuddle,
-            R.drawable.vee_08_happy_hug
+            R.drawable.vee_12_shy,
+            R.drawable.vee_16_cuddle,
+            R.drawable.vee_08_happy
         ),
         Act.SIT to intArrayOf(
             R.drawable.vee_04_seated_hug_bichon,
-            R.drawable.vee_15_teary_hug,
-            R.drawable.vee_09_annoyed_hug
+            R.drawable.vee_15_teary,
+            R.drawable.vee_09_jealous_annoyed
         ),
         Act.LIE to intArrayOf(
             R.drawable.vee_05_sleepy_hug_bichon,
-            R.drawable.vee_06_lying_with_bichon,
+            R.drawable.vee_06_lying_hug_bichon,
             R.drawable.vee_13_sleeping_with_bichon
         )
     )
