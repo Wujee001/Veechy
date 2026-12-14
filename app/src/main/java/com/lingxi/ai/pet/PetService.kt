@@ -57,7 +57,7 @@ import kotlin.math.roundToInt
 class PetService : Service() {
 
     companion object {
-        const val ACTION_STOP = "com.lingxi.ai.pet.STOP"
+        const val ACTION_STOP = "vee_pet.STOP"
     }
 
     private lateinit var wm: WindowManager

@@ -6,7 +6,7 @@
 // 
 // 作者：      @Wujee
 // 创建日期：  2026-11-15
-// 版本：      1.15.4
+// 版本：      1.15.5
 // 
 // 许可证：内部使用，未经许可不得传播。
 // ===========================================================================
@@ -21,11 +21,13 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.lingxi.ai"
+        // 曾用 com.lingxi.ai。改包名后与旧版是两套安装身份，数据不互通：
+        // 先用旧包名构建一次带「数据迁移」的版本导出 zip，再换成新包名构建，装好后导入。
+        applicationId = "com.veechy.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 44
-        versionName = "1.15.4"
+        versionCode = 45
+        versionName = "1.15.5"
     }
 
     // 固定签名：保证每次构建的证书一致，覆盖安装不会丢数据

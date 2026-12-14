@@ -1,12 +1,12 @@
 /**
  * 设置界面模块
  *
- * 提供对话、朗读、课表、桌宠与关于设置。
+ * 提供对话、朗读、课表、桌宠、数据迁移与关于设置。
  * 关于卡片底部将展示运行日志小窗。
  *
  * 作者：      @Wujee
  * 创建日期：  2026-11-15
- * 版本：      1.15.0
+ * 版本：      1.15.5
  *
  * 许可证：内部使用，未经许可不得传播。
  */
@@ -81,6 +81,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +101,7 @@ import com.lingxi.ai.MainViewModel
 import com.lingxi.ai.log.MlnLog
 import com.lingxi.ai.pet.PetPrefs
 import com.lingxi.ai.pet.PetService
+import com.lingxi.ai.data.AppBackup
 import com.lingxi.ai.data.Provider
 import com.lingxi.ai.ui.theme.Blue
 import com.lingxi.ai.ui.theme.Ink
@@ -109,6 +111,7 @@ import com.lingxi.ai.ui.theme.Purple
 import com.lingxi.ai.ui.theme.PurpleSoft
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal val Presets = listOf(
@@ -497,6 +500,123 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = InkSoft
                 )
+            }
+
+            Spacer(Modifier.height(20.dp))
+            SectionTitle("数据迁移")
+            SoftCard {
+                val scope = rememberCoroutineScope()
+                var busy by remember { mutableStateOf(false) }
+                var showImportConfirm by remember { mutableStateOf(false) }
+                var showRestart by remember { mutableStateOf(false) }
+
+                val exportLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("application/zip")
+                ) { uri ->
+                    if (uri == null || busy) return@rememberLauncherForActivityResult
+                    busy = true
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) {
+                            runCatching { AppBackup.export(context, uri) }
+                        }
+                        busy = false
+                        val ok = r.getOrNull()
+                        if (ok != null && ok.files > 0) {
+                            vm.say("已导出 ${ok.files} 个文件 · ${AppBackup.readable(ok.bytes)}")
+                        } else {
+                            vm.say("导出失败，换个保存位置再试一次")
+                        }
+                    }
+                }
+
+                val importLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri == null || busy) return@rememberLauncherForActivityResult
+                    busy = true
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) {
+                            runCatching { AppBackup.import(context, uri) }
+                        }
+                        busy = false
+                        val ok = r.getOrNull()
+                        if (ok != null && ok.files > 0) {
+                            showRestart = true
+                        } else {
+                            vm.say("导入失败，这个文件可能不是 Veechy 导出的 zip")
+                        }
+                    }
+                }
+
+                Text(
+                    "换包名、换手机时把数据搬走。zip 里是设置、对话、手帐、知识库与图片；导入会覆盖本机，覆盖前先把现有数据复制一份到 _prev_data 兜底。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkSoft
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = { runCatching { exportLauncher.launch("veechy-backup.zip") } },
+                        enabled = !busy
+                    ) { Text("导出数据") }
+                    Spacer(Modifier.width(10.dp))
+                    OutlinedButton(
+                        onClick = { showImportConfirm = true },
+                        enabled = !busy
+                    ) { Text("导入数据") }
+                }
+                if (busy) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("正在处理，别退出…", style = MaterialTheme.typography.labelSmall, color = Purple)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "zip 里有 API Key，别发给别人。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkSoft
+                )
+
+                if (showImportConfirm) {
+                    AlertDialog(
+                        onDismissRequest = { showImportConfirm = false },
+                        title = { Text("导入数据") },
+                        text = {
+                            Text(
+                                "会用 zip 里的内容覆盖这台手机上的设置、对话、手帐、知识库与图片。\n\n" +
+                                    "_prev_data 只是本机的临时副本，回不去就算没了。确认导入？"
+                            )
+                        },
+                        confirmButton = {
+                            TextButton({
+                                showImportConfirm = false
+                                runCatching {
+                                    importLauncher.launch(
+                                        arrayOf(
+                                            "application/zip",
+                                            "application/x-zip-compressed",
+                                            "application/octet-stream"
+                                        )
+                                    )
+                                }
+                            }) { Text("导入") }
+                        },
+                        dismissButton = { TextButton({ showImportConfirm = false }) { Text("取消") } }
+                    )
+                }
+
+                if (showRestart) {
+                    AlertDialog(
+                        onDismissRequest = {},
+                        title = { Text("导入完成") },
+                        text = { Text("数据已写入，要重启 App 才会读到新的设置和对话。") },
+                        confirmButton = {
+                            TextButton({ AppBackup.restartSelf(context) }) { Text("立即重启") }
+                        },
+                        dismissButton = {
+                            TextButton({ showRestart = false }) { Text("稍后手动重启") }
+                        }
+                    )
+                }
             }
 
             Spacer(Modifier.height(20.dp))
